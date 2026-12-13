@@ -67,7 +67,7 @@ const log = document.getElementById('log'), form = document.getElementById('f'),
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let idx = [], cfg = { showCounts: false };
 // Διεύθυνση του Cloudflare Worker για το Gemini. Κενό = μόνο ο τοπικός μηχανισμός.
-const AI_URL = '';
+const AI_URL = 'https://mko.petrosnikolaou.workers.dev/';
 const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'φόρμες, μπλούζες και φορέματα για 2 γυναίκες', 'παντελόνι για παιδί 5 ετών', 'χειμωνιάτικα για 4 παιδιά', 'Τι υπάρχει τώρα;'];
 
 function scroll(){ log.scrollTop = log.scrollHeight; }
