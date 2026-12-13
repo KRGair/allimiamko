@@ -158,7 +158,7 @@ async function viaAI(text){
 let busy = false;
 
 // ---- Πρόγραμμα γευμάτων (μόνο αριθμοί δηλώσεων, χωρίς ονόματα) ----
-const MEAL_RE = /(φαγητ|γευμα|μεσημεριαν|βραδιν|πρωιν|εθελοντ|κετερινγκ|catering|meal|lunch|dinner|volunteer|μαγειρ|σερβιρ)/;
+const MEAL_RE = /(φαγητ|γευμα|βοηθησ|βοηθεια|δηλωθ|μεσημεριαν|βραδιν|πρωιν|εθελοντ|κετερινγκ|catering|meal|lunch|dinner|volunteer|μαγειρ|σερβιρ)/;
 const WD = ['κυριακ', 'δευτερ', 'τριτ', 'τεταρτ', 'πεμπτ', 'παρασκευ', 'σαββατ'];
 const WDN = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
 const dParse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -215,7 +215,7 @@ async function ask(text){
   busy = true;
   const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
   const raw = await viaAI(text);
-  const isMeals = raw && raw.topic ? raw.topic === 'meals' : MEAL_RE.test(E.norm(text));
+  const isMeals = (raw && raw.topic === 'meals') || (MEAL_RE.test(E.norm(text)) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length));
   try {
     if (isMeals) await mealsAnswer(text, raw);
     else { const q = raw && E.fromAI(raw); render(q ? E.answerQ(idx, q) : E.answer(idx, text)); }
