@@ -143,7 +143,7 @@ function all(){
 }
 async function viaAI(text){
   if (!AI_URL) return null;
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
   try {
     const r = await fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: ctl.signal });
     return r.ok ? E.fromAI(await r.json()) : null;
