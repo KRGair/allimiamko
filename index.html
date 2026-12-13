@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Άλλη μια ΜΚΟ</title>
-<meta name="claude:search" content="Σελίδα της ομάδας Άλλη μια ΜΚΟ: συνομιλία όπου κάποιος ρωτά αν υπάρχουν ρούχα και είδη πρώτης ανάγκης για συγκεκριμένο αριθμό ατόμων και παίρνει απάντηση με το τι υπάρχει ή τι παρόμοιο υπάρχει. Λιτό chat σε κρεμ φόντο με γραμματοσειρά mono, με κουμπιά-παραδείγματα. Είναι ένα απλό chatbot διαθεσιμότητας αποθήκης ειδών.">
+<meta name="claude:search" content="Σελίδα της ομάδας Άλλη μια ΜΚΟ: συνομιλία όπου κάποιος ρωτά αν υπάρχουν ρούχα και είδη πρώτης ανάγκης για συγκεκριμένο αριθμό ατόμων, ή πότε χρειάζονται εθελοντές για το φαγητό, και παίρνει σαφή απάντηση. Λιτό chat σε κρεμ φόντο με γραμματοσειρά mono, με κουμπιά-παραδείγματα. Είναι ένα απλό chatbot διαθεσιμότητας αποθήκης ειδών.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
@@ -28,6 +28,7 @@ main{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:
 .tag{font-size:13px;font-weight:700;align-self:start;padding-top:2px}
 .tag.yes::before{content:"[✓] "}.tag.alt::before{content:"[~] "}.tag.part::before,.tag.no::before{content:"[✗] "}
 .row b{font-weight:700}
+.bot a{color:var(--ink)}
 .box{white-space:nowrap;font-weight:700;color:var(--ink)}
 .sub{color:var(--mute);font-size:14px}
 .row>.alt{grid-column:2;font-size:15px;border-left:2px solid var(--line);padding:2px 0 2px 10px;margin-top:4px}
@@ -68,7 +69,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 let idx = [], cfg = { showCounts: false };
 // Διεύθυνση του Cloudflare Worker για το Gemini. Κενό = μόνο ο τοπικός μηχανισμός.
 const AI_URL = 'https://mko.petrosnikolaou.workers.dev/';
-const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'φόρμες, μπλούζες και φορέματα για 2 γυναίκες', 'παντελόνι για παιδί 5 ετών', 'χειμωνιάτικα για 4 παιδιά', 'Τι υπάρχει τώρα;'];
+const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό', 'πότε χρειάζονται εθελοντές για φαγητό;', 'φόρμες και φορέματα για 2 γυναίκες', 'Τι υπάρχει τώρα;'];
 
 function scroll(){ log.scrollTop = log.scrollHeight; }
 function say(html, who){ const d = document.createElement('div'); d.className = 'm ' + who; d.innerHTML = html; log.append(d); scroll(); return d; }
@@ -147,7 +148,7 @@ async function viaAI(text){
   try {
     for (let i = 0; i < 3; i++) { // το Gemini κάποιες φορές απαντά «απασχολημένο»: ξαναδοκιμάζουμε
       const r = await fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: ctl.signal });
-      if (r.ok) return E.fromAI(await r.json());
+      if (r.ok) return await r.json();
       if (r.status !== 502) return null;
       await new Promise(res => setTimeout(res, 400 * (i + 1)));
     }
@@ -155,16 +156,70 @@ async function viaAI(text){
   } catch (e) { return null; } finally { clearTimeout(t); }
 }
 let busy = false;
+
+// ---- Πρόγραμμα γευμάτων (μόνο αριθμοί δηλώσεων, χωρίς ονόματα) ----
+const MEAL_RE = /(φαγητ|γευμα|μεσημεριαν|βραδιν|πρωιν|εθελοντ|κετερινγκ|catering|meal|lunch|dinner|volunteer|μαγειρ|σερβιρ)/;
+const WD = ['κυριακ', 'δευτερ', 'τριτ', 'τεταρτ', 'πεμπτ', 'παρασκευ', 'σαββατ'];
+const WDN = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+const dParse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const dStr = d => d.toISOString().slice(0, 10);
+const addD = (s, n) => { const d = dParse(s); d.setUTCDate(d.getUTCDate() + n); return dStr(d); };
+const dNice = s => { const d = dParse(s); return WDN[d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
+function localDays(text, today){
+  const t = E.norm(text), out = [];
+  if (/σημερα|today/.test(t)) out.push(today);
+  if (/μεθαυριο/.test(t)) out.push(addD(today, 2)); else if (/αυριο|tomorrow/.test(t)) out.push(addD(today, 1));
+  WD.forEach((w, i) => { if (t.includes(w)) out.push(addD(today, (i - dParse(today).getUTCDay() + 7) % 7)); });
+  for (const m of t.matchAll(/(\d{1,2})[\/.](\d{1,2})/g)) out.push(today.slice(0, 4) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'));
+  if (/εβδομαδ|week/.test(t)) for (let i = 0; i < 7; i++) out.push(addD(today, i));
+  return [...new Set(out)];
+}
+function localMeal(text){
+  const t = E.norm(text), m = [];
+  if (/μεσημεριαν|lunch/.test(t)) m.push('mes');
+  if (/βραδιν|dinner/.test(t)) m.push('vra');
+  if (/πρωιν|breakfast/.test(t)) m.push('breakfast');
+  return m;
+}
+async function mealsAnswer(text, raw){
+  let M;
+  try { const r = await fetch(AI_URL + 'meals'); if (!r.ok) throw 0; M = await r.json(); }
+  catch (e) { return say('Δεν μπόρεσα να διαβάσω το πρόγραμμα γευμάτων αυτή τη στιγμή. Δείτε το εδώ: <a href="#" target="_blank" rel="noopener">πρόγραμμα γευμάτων</a>.', 'bot'); }
+  const today = M.today;
+  let days = raw && Array.isArray(raw.days) ? raw.days.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
+  if (!days.length) days = localDays(text, today);
+  const asked = days.length > 0;
+  if (!asked) for (let i = 0; i < 7; i++) days.push(addD(today, i));
+  days = [...new Set(days)].filter(d => d >= today).sort();
+  const which = raw && Array.isArray(raw.meal) && raw.meal.length ? raw.meal : localMeal(text);
+  const wantBf = which.includes('breakfast');
+  const ids = which.filter(x => x !== 'breakfast');
+  const meals = wantBf && !ids.length ? [] : M.meals.filter(m => !ids.length || ids.includes(m.id));
+  let h = '', need = 0, tot = 0, rows = '';
+  for (const d of days) for (const m of meals) {
+    const n = (M.counts[d] || {})[m.id] || 0, left = Math.max(0, M.cap - n);
+    tot++; if (left) need++;
+    rows += '<div class="row"><span class="tag ' + (left ? 'part' : 'yes') + '">' + (left ? 'Λείπουν ' + left : 'Πλήρες') + '</span><div><b>' + esc(dNice(d)) + ' · ' + esc(m.name) + '</b> <span class="sub">' + esc(m.time) + '</span><div class="sub">' + n + ' από ' + M.cap + ' εθελοντές' + (left ? ', χρειάζονται άλλοι ' + left + '.' : '. Δεν χρειάζεται άλλος.') + '</div></div></div>';
+  }
+  if (!days.length) h = '<p class="hl">Η μέρα που ζητήσατε έχει περάσει.</p>';
+  else if (tot) h = '<p class="hl">' + (need ? 'Χρειάζονται εθελοντές σε ' + need + (need === 1 ? ' γεύμα' : ' γεύματα') + ' από ' + tot + (asked ? '' : ' τις επόμενες 7 μέρες') + '.' : 'Όλα τα γεύματα ' + (asked ? '' : 'των επόμενων 7 ημερών ') + 'έχουν τους εθελοντές που χρειάζονται.') + '</p>' + rows;
+  if (wantBf || !tot) h += '<p class="note">' + esc(M.breakfast) + '</p>';
+  h += '<p class="note">Για να δηλωθείτε: <a href="' + esc(M.signup) + '" target="_blank" rel="noopener">πρόγραμμα γευμάτων</a>.</p>';
+  say(h, 'bot');
+}
+
 async function ask(text){
   text = text.trim(); if (!text || busy) return;
   say(esc(text), 'me');
   if (/^(τι υπαρχει|ολα|λιστα|what do you have|list)/.test(E.norm(text).replace(/[;?]/g, '').trim())) return all();
   busy = true;
   const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
-  const q = await viaAI(text);
-  if (wait) wait.remove();
-  busy = false;
-  render(q ? E.answerQ(idx, q) : E.answer(idx, text));
+  const raw = await viaAI(text);
+  const isMeals = raw && raw.topic ? raw.topic === 'meals' : MEAL_RE.test(E.norm(text));
+  try {
+    if (isMeals) await mealsAnswer(text, raw);
+    else { const q = raw && E.fromAI(raw); render(q ? E.answerQ(idx, q) : E.answer(idx, text)); }
+  } finally { if (wait) wait.remove(); busy = false; }
 }
 form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.value = ''; inp.focus(); });
 document.getElementById('chips').innerHTML = EXAMPLES.map(x => '<button type="button">' + esc(x) + '</button>').join('');
@@ -174,7 +229,7 @@ fetch('stock.json', { cache: 'no-store' }).then(r => r.json()).then(s => {
   cfg = s; idx = E.makeIndex(s);
   const [y, m, d] = String(s.updated).split('-');
   document.getElementById('upd').textContent = 'Ενημέρωση αποθέματος: ' + d + '/' + m + '/' + y;
-  say('Γεια σας! Γράψτε τι χρειάζεστε και για πόσα άτομα, π.χ. «μπουφάν και παπούτσια για 3 άντρες». Αν κάτι δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
+  say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει το krgAI. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό» ή «πότε χρειάζονται εθελοντές για φαγητό;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
 }).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα'; say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
 }
 </script>
