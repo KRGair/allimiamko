@@ -195,14 +195,14 @@ async function mealsAnswer(text, raw){
   const wantBf = which.includes('breakfast');
   const ids = which.filter(x => x !== 'breakfast');
   const meals = wantBf && !ids.length ? [] : M.meals.filter(m => !ids.length || ids.includes(m.id));
-  let h = '', need = 0, tot = 0, rows = '';
+  let h = '', tot = 0, rows = '';
   for (const d of days) for (const m of meals) {
-    const n = (M.counts[d] || {})[m.id] || 0, left = Math.max(0, M.cap - n);
-    tot++; if (left) need++;
-    rows += '<div class="row"><span class="tag ' + (left ? 'part' : 'yes') + '">' + (left ? 'Λείπουν ' + left : 'Πλήρες') + '</span><div><b>' + esc(dNice(d)) + ' · ' + esc(m.name) + '</b> <span class="sub">' + esc(m.time) + '</span><div class="sub">' + n + ' από ' + M.cap + ' εθελοντές' + (left ? ', χρειάζονται άλλοι ' + left + '.' : '. Δεν χρειάζεται άλλος.') + '</div></div></div>';
+    const n = (M.counts[d] || {})[m.id] || 0;
+    tot++;
+    rows += '<div class="row"><span class="tag">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span><div><b>' + esc(dNice(d)) + ' · ' + esc(m.name) + '</b> <span class="sub">' + esc(m.time) + '</span><div class="sub">' + (n ? 'Έχ' + (n === 1 ? 'ει δηλώσει 1 εθελοντής.' : 'ουν δηλώσει ' + n + ' εθελοντές.') : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</div></div></div>';
   }
   if (!days.length) h = '<p class="hl">Η μέρα που ζητήσατε έχει περάσει.</p>';
-  else if (tot) h = '<p class="hl">' + (need ? 'Χρειάζονται εθελοντές σε ' + need + (need === 1 ? ' γεύμα' : ' γεύματα') + ' από ' + tot + (asked ? '' : ' τις επόμενες 7 μέρες') + '.' : 'Όλα τα γεύματα ' + (asked ? '' : 'των επόμενων 7 ημερών ') + 'έχουν τους εθελοντές που χρειάζονται.') + '</p>' + rows;
+  else if (tot) h = '<p class="hl">Δηλώσεις εθελοντών για το φαγητό' + (asked ? '' : ', επόμενες 7 μέρες') + ':</p>' + rows;
   if (wantBf || !tot) h += '<p class="note">' + esc(M.breakfast) + '</p>';
   h += '<p class="note">Για να δηλωθείτε: <a href="' + esc(M.signup) + '" target="_blank" rel="noopener">πρόγραμμα γευμάτων</a>.</p>';
   say(h, 'bot');
