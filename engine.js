@@ -152,15 +152,29 @@
   }
 
   // Κύρια συνάρτηση: επιστρέφει δομημένη απάντηση
-  function answer(index, text) {
-    const q = parse(text);
+  function answer(index, text) { return answerQ(index, parse(text)); }
+
+  // Δομημένη ερώτηση από το Gemini: την ελέγχουμε πριν τη χρησιμοποιήσουμε
+  function fromAI(o) {
+    if (!o || typeof o !== 'object') return null;
+    const groups = (Array.isArray(o.groups) ? o.groups : []).filter(x => x && GROUPS[x.g]).slice(0, 12)
+      .map(x => ({ g: x.g, n: Number.isInteger(x.n) && x.n > 0 && x.n <= 500 ? x.n : null, age: Number.isInteger(x.age) && x.age > 0 && x.age < 19 ? x.age : null }));
+    const wanted = [...new Set((Array.isArray(o.wanted) ? o.wanted : []).filter(w => C[w]))];
+    const other = (Array.isArray(o.other) ? o.other : []).filter(x => typeof x === 'string').slice(0, 5);
+    if (!groups.length && !wanted.length && !other.length) return null;
+    return { groups, wanted, age: null, loose: null, other };
+  }
+
+  function answerQ(index, q) {
+    if (!q.wanted.length && q.other && q.other.length) return { kind: 'other', q };
     if (!q.wanted.length && !q.groups.length) return { kind: 'help', q };
     let groups = q.groups.length ? q.groups : ['men', 'women', 'kids'].map(g => ({ g, n: q.loose, assumed: true }));
     if (!q.groups.length && q.wanted.length && q.wanted.every(w => w === 'bedding')) groups = [{ g: 'men', n: q.loose, all: true }];
     const wanted = q.wanted.length ? q.wanted : ['clothes'];
     const pool = new Map(index.map(it => [it, amount(it) > 0 ? amount(it) : 0]));
-    const blocks = groups.map(({ g, n, assumed, all }) => {
+    const blocks = groups.map(({ g, n, assumed, all, age: gAge }) => {
       const need = n || 1;
+      const age = gAge != null ? gAge : q.age;
       // Ανάπτυξη σετ σε γραμμές
       const lines = [];
       for (const cid of wanted) {
@@ -169,13 +183,13 @@
       }
       // Πρώτα τα κανονικά είδη για όλες τις γραμμές, μετά τα παρόμοια από ό,τι περισσεύει
       const rows = lines.map(L => {
-        const r = take(find(index, L.cid, g, q.age), need, pool);
+        const r = take(find(index, L.cid, g, age), need, pool);
         return { ...L, need, main: r.out, got: r.got, alt: [], altGot: 0 };
       });
       for (const r of rows) {
         if (r.got >= need) continue;
         const cands = [];
-        for (const lid of C[r.cid].like || []) for (const it of find(index, lid, g, q.age)) if (!cands.includes(it) && !r.main.some(m => m.it === it)) cands.push(it);
+        for (const lid of C[r.cid].like || []) for (const it of find(index, lid, g, age)) if (!cands.includes(it) && !r.main.some(m => m.it === it)) cands.push(it);
         const a = take(cands, need - r.got, pool);
         r.alt = a.out; r.altGot = a.got;
       }
@@ -186,10 +200,10 @@
       }
       const full = Math.min(...rows.map(r => r.got));
       const withAlt = Math.min(...rows.map(r => r.got + r.altGot));
-      return { g: all ? 'all' : g, n, need, assumed: !!assumed && !all, rows, full, withAlt, isSet: wanted.some(w => SETS[w]) };
+      return { g: all ? 'all' : g, n, age, need, assumed: !!assumed && !all, rows, full, withAlt, isSet: wanted.some(w => SETS[w]) };
     });
-    return { kind: 'result', q, blocks };
+    return { kind: 'result', q, blocks, other: q.other || [] };
   }
 
-  g.Engine = { norm, parse, makeIndex, answer, GROUPS, CONCEPTS };
+  g.Engine = { norm, parse, makeIndex, answer, answerQ, fromAI, GROUPS, CONCEPTS };
 })(typeof window !== 'undefined' ? window : globalThis);

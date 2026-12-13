@@ -57,7 +57,7 @@ footer small{display:block;color:var(--mute);font-size:13px;margin-top:8px}
     <input id="q" type="text" placeholder="π.χ. μπουφάν και παπούτσια για 3 άντρες" aria-label="Το αίτημά σας">
     <button id="send" type="submit">Ρώτα</button>
   </form>
-  <small>Η διαθεσιμότητα αλλάζει κάθε μέρα. Επιβεβαιώστε με την ομάδα πριν έρθετε. Δεν ζητάμε και δεν κρατάμε προσωπικά στοιχεία.</small>
+  <small>Η διαθεσιμότητα αλλάζει κάθε μέρα. Επιβεβαιώστε με την ομάδα πριν έρθετε. Μην γράφετε ονόματα ή άλλα προσωπικά στοιχεία.</small>
 </div></footer>
 <script src="engine.js"></script>
 <script>
@@ -66,6 +66,8 @@ const E = window.Engine;
 const log = document.getElementById('log'), form = document.getElementById('f'), inp = document.getElementById('q');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let idx = [], cfg = { showCounts: false };
+// Διεύθυνση του Cloudflare Worker για το Gemini. Κενό = μόνο ο τοπικός μηχανισμός.
+const AI_URL = '';
 const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'φόρμες, μπλούζες και φορέματα για 2 γυναίκες', 'παντελόνι για παιδί 5 ετών', 'χειμωνιάτικα για 4 παιδιά', 'Τι υπάρχει τώρα;'];
 
 function scroll(){ log.scrollTop = log.scrollHeight; }
@@ -81,7 +83,7 @@ function who(b){
   if (b.g === 'all') return b.n ? 'Για ' + b.n + ' άτομα' : 'Για όλους';
   const G = E.GROUPS[b.g];
   if (b.assumed) return 'Για ' + G.many + (b.n ? ' (' + b.n + ' άτομα)' : '');
-  return 'Για ' + (b.n ? b.n + ' ' + (b.n === 1 ? G.one : G.many) : G.many);
+  return 'Για ' + (b.n ? b.n + ' ' + (b.n === 1 ? G.one : G.many) : G.many) + (b.g === 'kids' && b.age ? ' (' + b.age + ' ετών)' : '');
 }
 const TAG = { yes: 'Ναι', alt: 'Με παρόμοιο', part: 'Λείπουν', no: 'Δεν γίνεται' };
 const ppl = n => n === 1 ? '1 άτομο' : n + ' άτομα';
@@ -114,6 +116,8 @@ function headline(b, counted){
 }
 
 function render(a){
+  const oth = a.q && a.q.other && a.q.other.length ? '<p class="note">Δεν έχουμε στη λίστα μας: ' + esc(a.q.other.join(', ')) + '.</p>' : '';
+  if (a.kind === 'other') return say(oth.replace('class="note"', '') + '<p class="note">Ρωτήστε για ρούχα, παπούτσια, κουβέρτες ή βρεφικά είδη.</p>', 'bot');
   if (a.kind === 'help') return help('Δεν κατάλαβα τι ζητάτε. Γράψτε το είδος και για ποιους, π.χ. «παπούτσια για 2 παιδιά».');
   let h = '';
   for (const b of a.blocks){
@@ -121,6 +125,7 @@ function render(a){
     h += '<h3>' + esc(who(b)) + '</h3>' + headline(b, counted);
     for (const r of b.rows) h += rowText(r, counted);
   }
+  h += oth;
   if (a.blocks.some(b => b.assumed)) h += '<p class="note">Δεν γράψατε για ποιους είναι, οπότε δείχνω για άντρες, γυναίκες και παιδιά.</p>';
   else if (a.blocks.some(b => !b.n && b.g !== 'all')) h += '<p class="note">Γράψτε και πόσα άτομα είναι, για να δούμε αν φτάνουν.</p>';
   say(h, 'bot');
@@ -136,11 +141,25 @@ function all(){
   for (const c in by) h += '<div class="row"><span class="tag yes">' + esc(c) + '</span><div class="sub">' + names(by[c]) + '</div></div>';
   say(h, 'bot');
 }
-function ask(text){
-  text = text.trim(); if (!text) return;
+async function viaAI(text){
+  if (!AI_URL) return null;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: ctl.signal });
+    return r.ok ? E.fromAI(await r.json()) : null;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+let busy = false;
+async function ask(text){
+  text = text.trim(); if (!text || busy) return;
   say(esc(text), 'me');
   if (/^(τι υπαρχει|ολα|λιστα|what do you have|list)/.test(E.norm(text).replace(/[;?]/g, '').trim())) return all();
-  render(E.answer(idx, text));
+  busy = true;
+  const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
+  const q = await viaAI(text);
+  if (wait) wait.remove();
+  busy = false;
+  render(q ? E.answerQ(idx, q) : E.answer(idx, text));
 }
 form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.value = ''; inp.focus(); });
 document.getElementById('chips').innerHTML = EXAMPLES.map(x => '<button type="button">' + esc(x) + '</button>').join('');
