@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Άλλη μια ΜΚΟ</title>
+<meta name="claude:search" content="Σελίδα της ομάδας Άλλη μια ΜΚΟ: συνομιλία όπου κάποιος ρωτά αν υπάρχουν ρούχα και είδη πρώτης ανάγκης για συγκεκριμένο αριθμό ατόμων και παίρνει απάντηση με το τι υπάρχει ή τι παρόμοιο υπάρχει. Λιτό chat σε κρεμ φόντο με γραμματοσειρά mono, με κουμπιά-παραδείγματα. Είναι ένα απλό chatbot διαθεσιμότητας αποθήκης ειδών.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace;overflow-x:clip;display:flex;flex-direction:column}
+header,main,#chips,footer>div{max-width:680px;margin:0 auto;width:100%}
+header{padding:28px 20px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+#upd{display:block;margin-top:12px;color:var(--mute);font-size:13px}
+main{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.m{max-width:92%}
+.me{align-self:flex-end;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:4px}
+.bot{align-self:flex-start;width:100%;max-width:100%}
+.bot h3{margin:0 0 4px;font-size:13px;font-weight:500;color:var(--mute)}
+.bot h3:not(:first-child){margin-top:14px}
+.hl{margin:0 0 4px;font-weight:700;font-size:17px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.tag{font-size:13px;font-weight:700;align-self:start;padding-top:2px}
+.tag.yes::before{content:"[✓] "}.tag.alt::before{content:"[~] "}.tag.part::before,.tag.no::before{content:"[✗] "}
+.row b{font-weight:700}
+.sub{color:var(--mute);font-size:14px}
+.row>.alt{grid-column:2;font-size:15px;border-left:2px solid var(--line);padding:2px 0 2px 10px;margin-top:4px}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:0 20px 10px}
+#chips button{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px;padding:8px 14px;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+#chips button:hover{border-color:var(--ink)}
+footer{border-top:1px solid var(--line);padding:12px 20px max(12px,env(safe-area-inset-bottom,0px))}
+form{display:flex;gap:8px}
+input{flex:1;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;border:1px solid var(--line);background:var(--soft);color:var(--ink);min-height:48px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#send{border:0;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;border-radius:4px;padding:0 18px;min-height:48px;cursor:pointer}
+footer small{display:block;color:var(--mute);font-size:13px;margin-top:8px}
+@media(max-width:420px){.row{grid-template-columns:minmax(0,1fr)}.row>.alt{grid-column:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Άλλη μια ΜΚΟ</h1>
+  <p>σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
+  <span id="upd">Φόρτωση αποθέματος…</span>
+</header>
+<main id="log" aria-live="polite"></main>
+<div id="chips"></div>
+<footer><div>
+  <form id="f" autocomplete="off">
+    <input id="q" type="text" placeholder="π.χ. μπουφάν και παπούτσια για 3 άντρες" aria-label="Το αίτημά σας">
+    <button id="send" type="submit">Ρώτα</button>
+  </form>
+  <small>Η διαθεσιμότητα αλλάζει κάθε μέρα. Επιβεβαιώστε με την ομάδα πριν έρθετε. Δεν ζητάμε και δεν κρατάμε προσωπικά στοιχεία.</small>
+</div></footer>
+<script src="engine.js"></script>
+<script>
+{
+const E = window.Engine;
+const log = document.getElementById('log'), form = document.getElementById('f'), inp = document.getElementById('q');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let idx = [], cfg = { showCounts: false };
+const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'φόρμες, μπλούζες και φορέματα για 2 γυναίκες', 'παντελόνι για παιδί 5 ετών', 'χειμωνιάτικα για 4 παιδιά', 'Τι υπάρχει τώρα;'];
+
+function scroll(){ log.scrollTop = log.scrollHeight; }
+function say(html, who){ const d = document.createElement('div'); d.className = 'm ' + who; d.innerHTML = html; log.append(d); scroll(); return d; }
+function names(items){
+  return items.map(it => esc(it.name)).join(', ');
+}
+function list(parts, counted){ // [{it,n,various}]
+  return parts.map(p => esc(p.it.name) + (p.various || !counted ? '' : ' (' + p.n + ')')).join(', ');
+}
+function who(b){
+  if (b.g === 'all') return b.n ? 'Για ' + b.n + ' άτομα' : 'Για όλους';
+  const G = E.GROUPS[b.g];
+  if (b.assumed) return 'Για ' + G.many + (b.n ? ' (' + b.n + ' άτομα)' : '');
+  return 'Για ' + (b.n ? b.n + ' ' + (b.n === 1 ? G.one : G.many) : G.many);
+}
+const TAG = { yes: 'Ναι', alt: 'Με παρόμοιο', part: 'Λείπουν', no: 'Δεν γίνεται' };
+const ppl = n => n === 1 ? '1 άτομο' : n + ' άτομα';
+
+function rowText(r, counted){
+  let h = '';
+  const N = r.need;
+  if (r.status === 'yes') h += counted ? (N === 1 ? 'Ναι, υπάρχει.' : 'Ναι, φτάνουν για όλους (' + N + ').') : 'Ναι, υπάρχουν.';
+  else if (r.got > 0) h += 'Υπάρχουν μόνο για ' + r.got + ' από τους ' + N + '.';
+  else h += 'Δεν υπάρχουν' + (r.elsewhere.length ? ' (υπάρχουν μόνο ' + r.elsewhere.map(g => E.GROUPS[g].adj).join(', ') + ')' : '') + '.';
+  let sub = r.main.length ? '<div class="sub">' + list(r.main, counted) + '</div>' : '';
+  let alt = '';
+  if (r.status !== 'yes') {
+    if (r.alt.length) alt += 'Αντί γι\' αυτά προτείνουμε: ' + list(r.alt, counted) + '. ';
+    if (r.missing > 0) alt += r.alt.length ? '<b>Λείπουν ακόμα για ' + ppl(r.missing) + ': γι\' αυτούς δεν γίνεται.</b>'
+                     : r.got ? '<b>Δεν υπάρχει κάτι παρόμοιο. Για ' + ppl(r.missing) + ' δεν γίνεται.</b>'
+                     : '<b>Δεν υπάρχει ούτε κάτι παρόμοιο, οπότε δεν γίνεται.</b>';
+    else alt += 'Έτσι καλύπτονται όλοι.';
+  }
+  return '<div class="row"><span class="tag ' + r.status + '">' + (r.status === 'part' ? 'Λείπουν ' + r.missing : TAG[r.status]) + '</span><div><b>' + esc(r.label) + ':</b> ' + h + sub + '</div>' + (alt ? '<div class="alt">' + alt + '</div>' : '') + '</div>';
+}
+function headline(b, counted){
+  const R = b.rows, N = b.need;
+  if (R.every(r => r.status === 'yes')) return '<p class="hl yes">Ναι, υπάρχουν όλα' + (counted && N > 1 ? ' για ' + ppl(N) : '') + '.</p>';
+  if (b.withAlt >= N) return '<p class="hl alt">Γίνεται' + (counted && N > 1 ? ' για ' + ppl(N) : '') + ', αλλά για κάποια είδη δίνουμε κάτι παρόμοιο.</p>';
+  const miss = R.filter(r => r.missing > 0).map(r => esc(r.label.toLowerCase()) + (counted ? ' για ' + ppl(r.missing) : ''));
+  let h = '<p class="hl no">' + (b.withAlt === 0 ? 'Όχι. ' : 'Όχι για όλους. ') + 'Λείπει: ' + miss.join(', ') + '.';
+  if (counted && R.length > 1) h += ' Ολόκληρο το σετ μπορούμε να το δώσουμε σε ' + b.withAlt + ' από τους ' + N + '.';
+  return h + '</p>';
+}
+
+function render(a){
+  if (a.kind === 'help') return help('Δεν κατάλαβα τι ζητάτε. Γράψτε το είδος και για ποιους, π.χ. «παπούτσια για 2 παιδιά».');
+  let h = '';
+  for (const b of a.blocks){
+    const counted = !!b.n;
+    h += '<h3>' + esc(who(b)) + '</h3>' + headline(b, counted);
+    for (const r of b.rows) h += rowText(r, counted);
+  }
+  if (a.blocks.some(b => b.assumed)) h += '<p class="note">Δεν γράψατε για ποιους είναι, οπότε δείχνω για άντρες, γυναίκες και παιδιά.</p>';
+  else if (a.blocks.some(b => !b.n && b.g !== 'all')) h += '<p class="note">Γράψτε και πόσα άτομα είναι, για να δούμε αν φτάνουν.</p>';
+  say(h, 'bot');
+}
+function help(msg){
+  const cats = E.CONCEPTS.filter(c => !c.any).map(c => c.label);
+  say('<div>' + esc(msg) + '</div><p class="note">Μπορείτε να ρωτήσετε για: ' + esc(cats.join(', ')) + '.</p>', 'bot');
+}
+function all(){
+  const by = {};
+  for (const it of idx) if (it.qty == null || typeof it.qty !== 'number' || it.qty > 0) (by[it.cat] = by[it.cat] || []).push(it);
+  let h = '<h3>Τι υπάρχει τώρα</h3>';
+  for (const c in by) h += '<div class="row"><span class="tag yes">' + esc(c) + '</span><div class="sub">' + names(by[c]) + '</div></div>';
+  say(h, 'bot');
+}
+function ask(text){
+  text = text.trim(); if (!text) return;
+  say(esc(text), 'me');
+  if (/^(τι υπαρχει|ολα|λιστα|what do you have|list)/.test(E.norm(text).replace(/[;?]/g, '').trim())) return all();
+  render(E.answer(idx, text));
+}
+form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.value = ''; inp.focus(); });
+document.getElementById('chips').innerHTML = EXAMPLES.map(x => '<button type="button">' + esc(x) + '</button>').join('');
+document.getElementById('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
+
+fetch('stock.json', { cache: 'no-store' }).then(r => r.json()).then(s => {
+  cfg = s; idx = E.makeIndex(s);
+  const [y, m, d] = String(s.updated).split('-');
+  document.getElementById('upd').textContent = 'Ενημέρωση αποθέματος: ' + d + '/' + m + '/' + y;
+  say('Γεια σας! Γράψτε τι χρειάζεστε και για πόσα άτομα, π.χ. «μπουφάν και παπούτσια για 3 άντρες». Αν κάτι δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
+}).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα'; say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
+}
+</script>
+</body>
+</html>
