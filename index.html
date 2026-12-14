@@ -216,7 +216,7 @@ async function mealsAnswer(text, raw){
   for (const d of days) for (const m of meals) {
     const n = (M.counts[d] || {})[m.id] || 0;
     tot++;
-    rows += '<div class="row"><span class="tag">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span><div><b>' + esc(dNice(d)) + ' · ' + esc(m.name) + '</b><div class="sub">' + (n ? 'Έχ' + (n === 1 ? 'ει δηλώσει 1 εθελοντής.' : 'ουν δηλώσει ' + n + ' εθελοντές.') : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</div></div></div>';
+    rows += '<div class="row"><span class="tag">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span><div><b>' + esc(dNice(d)) + ' · ' + esc(m.name + ' φαγητό') + '</b><div class="sub">' + (n ? 'Έχ' + (n === 1 ? 'ει δηλώσει 1 εθελοντής.' : 'ουν δηλώσει ' + n + ' εθελοντές.') : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</div></div></div>';
   }
   if (!days.length) h = '<p class="hl">Η μέρα που ζητήσατε έχει περάσει.</p>';
   else if (tot) h = '<p class="hl">Δηλώσεις εθελοντών για το φαγητό' + (asked ? '' : ', επόμενες 7 μέρες') + ':</p>' + rows;

@@ -80,7 +80,7 @@ fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(
     M.meals.map(m => {
       const n = (M.counts[d] || {})[m.id] || 0;
       const who = ((M.names || {})[d] || {})[m.id] || [];
-      return '<div class="m"><span>' + esc(m.name) + '</span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
+      return '<div class="m"><span>' + esc(m.name + ' φαγητό') + '</span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
         '<span class="who">' + (who.length ? esc(who.join(', ')) : n ? '' : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</span></div>';
     }).join('')).join('');
   // Έκτακτες αποστολές: [{day:'YYYY-MM-DD', title:'Μοίρασμα ρούχων στις 18:00', people:['…']}]
