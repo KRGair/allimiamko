@@ -33,7 +33,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--mute);font-weight:400}
 td.n{text-align:right}
-#msg,#msg0{margin-top:16px;font-weight:700;min-height:1.6em}
+#msg,#msg0,#msg2{margin-top:16px;font-weight:700;min-height:1.6em}
 .warn{color:var(--mute)}
 </style>
 </head>
@@ -67,6 +67,12 @@ td.n{text-align:right}
     <a class="btn" href="./">Πίσω στη σελίδα</a>
   </div>
   <div id="msg" role="status"></div>
+
+  <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Εθελοντές φαγητού</h2>
+  <p class="mute">Το πρόγραμμα γευμάτων διαβάζεται αυτόματα κάθε μέρα στις 12:00 και στις 17:00. Με το κουμπί διαβάζεται τώρα.</p>
+  <p id="mfetch" class="mute"></p>
+  <div class="row"><button id="mref" type="button">Ανανέωση στοιχείων εθελοντών</button><a class="btn" href="ethelontes.html">Δες τη σελίδα εθελοντών</a></div>
+  <div id="msg2" role="status"></div>
   </section>
 </main>
 <script>
@@ -87,9 +93,24 @@ async function enter(pw, keep){
     if (!r.ok && r.status !== 400) { $('msg0').textContent = j.error || ('Σφάλμα ' + r.status); try { localStorage.removeItem('mko-admin-pw'); } catch (e) {} return; }
     PW = pw;
     try { if (keep) localStorage.setItem('mko-admin-pw', pw); else localStorage.removeItem('mko-admin-pw'); } catch (e) {}
-    $('gate').hidden = true; $('app').hidden = false; $('paste').focus();
+    $('gate').hidden = true; $('app').hidden = false; $('paste').focus(); showFetched();
   } catch (e) { $('msg0').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
 }
+const MEALS = 'https://mko.petrosnikolaou.workers.dev/meals';
+const nice = t => String(t || '').replace('T', ', ');
+async function showFetched(){
+  try { const m = await (await fetch(MEALS, { cache: 'no-store' })).json(); $('mfetch').textContent = m.fetched ? 'Τελευταία ανάγνωση: ' + nice(m.fetched) : ''; } catch (e) {}
+}
+$('mref').addEventListener('click', async () => {
+  $('mref').disabled = true; $('msg2').textContent = 'Ανάγνωση…';
+  try {
+    const r = await fetch(MEALS + '/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) });
+    const j = await r.json().catch(() => ({}));
+    $('msg2').textContent = r.ok ? 'Έγινε. Τα στοιχεία εθελοντών ενημερώθηκαν (' + nice(j.fetched) + ').' : (j.error || 'Σφάλμα ' + r.status + '. Μήπως δεν έχει ενημερωθεί ο κώδικας του Worker;');
+    showFetched();
+  } catch (e) { $('msg2').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('mref').disabled = false;
+});
 $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').checked));
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
 try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('keep0').checked = true; enter(k, true); } } catch (e) {}
