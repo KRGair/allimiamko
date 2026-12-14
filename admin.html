@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ενημέρωση αποθέματος</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace}
+main{max-width:760px;margin:0 auto;padding:28px 20px 48px}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+p{margin:8px 0}
+.mute{color:var(--mute);font-size:14px}
+ol{padding-left:22px;margin:16px 0}
+li{margin:4px 0}
+textarea,input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+textarea{min-height:180px;resize:vertical;font-size:14px}
+input{min-height:48px}
+label{display:block;margin:18px 0 6px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+button,.btn{font:inherit;font-weight:700;border-radius:4px;min-height:48px;padding:0 18px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none;display:inline-flex;align-items:center}
+button.ghost,.btn{background:var(--bg);color:var(--ink);border-color:var(--line);font-weight:400}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible,.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px}
+.chk input{width:auto;min-height:0}
+.scroll{overflow-x:auto;margin-top:14px;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:400}
+td.n{text-align:right}
+#msg{margin-top:16px;font-weight:700;min-height:1.6em}
+.warn{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ενημέρωση αποθέματος</h1>
+  <p class="mute">Για τον διαχειριστή. Αλλάζει αυτό που βλέπει το chat της σελίδας.</p>
+  <ol>
+    <li>Άνοιξε το <a href="https://claude.ai/artifact/5k5Nqu7dnkm9XDrdBVDctb" target="_blank" rel="noopener">Sheet αποθέματος</a>, καρτέλα «Απόθεμα».</li>
+    <li>Επίλεξε τις στήλες Κωδικός έως Απόθεμα, μαζί με την επικεφαλίδα, και κάνε αντιγραφή.</li>
+    <li>Επικόλλησε εδώ, έλεγξε τον πίνακα και πάτα «Ενημέρωση σελίδας».</li>
+  </ol>
+
+  <label for="paste">Επικόλληση από το Sheet</label>
+  <textarea id="paste" placeholder="Κωδικός	Είδος	Κατηγορία	Απόθεμα&#10;101	Βερμούδες	Αντρικά	9&#10;…"></textarea>
+  <div class="row"><button class="ghost" id="cur" type="button">Φόρτωσε το τρέχον απόθεμα της σελίδας</button></div>
+
+  <div id="prev"></div>
+
+  <label for="pw">Κωδικός διαχείρισης</label>
+  <input id="pw" type="password" autocomplete="current-password">
+  <label class="chk"><input id="keep" type="checkbox"> Να τον θυμάται αυτή η συσκευή</label>
+
+  <div class="row">
+    <button id="save" type="button" disabled>Ενημέρωση σελίδας</button>
+    <a class="btn" href="./">Πίσω στη σελίδα</a>
+  </div>
+  <div id="msg" role="status"></div>
+</main>
+<script>
+{
+const API = 'https://mko.petrosnikolaou.workers.dev/stock';
+const CATS = ['Αντρικά', 'Γυναικεία', 'Ενηλίκων', 'Παιδικά', 'Βρεφικά', 'Λευκά είδη'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let items = [];
+
+try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('pw').value = k; $('keep').checked = true; } } catch (e) {}
+
+function parse(text){
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim());
+  if (!lines.length) return [];
+  const split = l => l.includes('\t') ? l.split('\t') : l.split(/;|,(?=\S)/);
+  let col = { code: 0, name: 1, cat: 2, qty: 3 };
+  const head = split(lines[0]).map(x => x.trim().toLowerCase());
+  if (head.some(h => h.includes('είδος'))) {
+    const f = w => head.findIndex(h => h.includes(w));
+    col = { code: f('κωδικ'), name: f('είδος'), cat: f('κατηγορ'), qty: f('απόθεμα') };
+    lines.shift();
+  }
+  return lines.map(l => {
+    const c = split(l).map(x => x.trim());
+    const q = (c[col.qty] || '').replace(/\s/g, '');
+    return { code: c[col.code] ?? '', name: c[col.name] || '', cat: c[col.cat] || '', qty: /^-?\d+$/.test(q) ? Math.max(0, +q) : (c[col.qty] || '') };
+  }).filter(it => it.name);
+}
+
+function preview(){
+  items = parse($('paste').value);
+  $('save').disabled = !items.length;
+  if (!items.length) { $('prev').innerHTML = $('paste').value.trim() ? '<p class="warn">Δεν αναγνωρίστηκαν είδη. Αντέγραψε μαζί και την επικεφαλίδα.</p>' : ''; return; }
+  const odd = items.filter(it => !CATS.includes(it.cat));
+  const total = items.reduce((s, it) => s + (typeof it.qty === 'number' ? it.qty : 0), 0);
+  $('prev').innerHTML = '<p>' + items.length + ' είδη, ' + total + ' τεμάχια συνολικά.</p>' +
+    (odd.length ? '<p class="warn">Άγνωστη κατηγορία σε: ' + esc(odd.map(it => it.name).join(', ')) + '. Το chat δεν θα ξέρει για ποιους είναι.</p>' : '') +
+    '<div class="scroll"><table><thead><tr><th>Κωδ.</th><th>Είδος</th><th>Κατηγορία</th><th>Απόθεμα</th></tr></thead><tbody>' +
+    items.map(it => '<tr><td>' + esc(it.code) + '</td><td>' + esc(it.name) + '</td><td>' + esc(it.cat) + '</td><td class="n">' + esc(it.qty) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+$('paste').addEventListener('input', preview);
+
+$('cur').addEventListener('click', async () => {
+  $('msg').textContent = 'Φόρτωση…';
+  try {
+    let r = await fetch(API, { cache: 'no-store' });
+    if (!r.ok) r = await fetch('stock.json', { cache: 'no-store' });
+    const s = await r.json();
+    $('paste').value = 'Κωδικός\tΕίδος\tΚατηγορία\tΑπόθεμα\n' + s.items.map(it => [it.code, it.name, it.cat, it.qty].join('\t')).join('\n');
+    preview();
+    $('msg').textContent = 'Αυτό είναι το απόθεμα που βλέπει τώρα η σελίδα (' + String(s.updated).replace('T', ', ') + ').';
+  } catch (e) { $('msg').textContent = 'Δεν φορτώθηκε.'; }
+});
+
+$('save').addEventListener('click', async () => {
+  if (!items.length) return;
+  $('save').disabled = true; $('msg').textContent = 'Αποθήκευση…';
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value, items }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      try { if ($('keep').checked) localStorage.setItem('mko-admin-pw', $('pw').value); else localStorage.removeItem('mko-admin-pw'); } catch (e) {}
+      $('msg').textContent = 'Έγινε. Η σελίδα δείχνει τώρα ' + j.count + ' είδη, ενημέρωση ' + String(j.updated).replace('T', ', ') + '.';
+    } else $('msg').textContent = j.error || ('Σφάλμα ' + r.status);
+  } catch (e) { $('msg').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('save').disabled = !items.length;
+});
+}
+</script>
+</body>
+</html>
