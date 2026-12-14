@@ -69,9 +69,7 @@ const dNice = s => { const d = dParse(s); return WDN[d.getUTCDay()] + ' ' + d.ge
 fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(M => {
   const days = []; for (let i = 0; i <= 7; i++) days.push(addD(M.today, i));
   // Έκτακτη δράση: [{day:'YYYY-MM-DD', time:'18:00', title:'Μοίρασμα ρούχων', people:['…']}]
-  // Χειροκίνητες δράσεις (εμφανίζονται μόνο την ημέρα τους)
-  const LOCAL = [{ day: '2026-12-14', time: '16:30', title: 'Διανομή Ρούχων', people: ['Μάνος Πρωτοψάλτης'] }];
-  let ms = (Array.isArray(M.missions) ? M.missions : []).concat(LOCAL);
+  let ms = Array.isArray(M.missions) ? M.missions : [];
   const demo = /[?&]demo\b/.test(location.search);
   if (demo) ms = ms.concat([
     { day: M.today, time: '18:00', title: 'Μοίρασμα ρούχων', people: ['Όνομα Επώνυμο', 'Όνομα Επώνυμο'] },
