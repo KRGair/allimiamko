@@ -73,6 +73,11 @@ td.n{text-align:right}
   <p id="mfetch" class="mute"></p>
   <div class="row"><button id="mref" type="button">Ανανέωση στοιχείων εθελοντών</button><a class="btn" href="ethelontes.html">Δες τη σελίδα εθελοντών</a></div>
   <div id="msg2" role="status"></div>
+
+  <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Αρχείο</h2>
+  <p class="mute">Κάθε ανάγνωση κρατά τα ονόματα των εθελοντών και τις έκτακτες δράσεις ανά ημέρα. Κατέβασέ το ως αρχείο CSV για Excel ή Google Sheets.</p>
+  <div class="row"><button id="hist" type="button">Λήψη αρχείου (CSV)</button></div>
+  <div id="msg3" role="status"></div>
   </section>
 </main>
 <script>
@@ -110,6 +115,19 @@ $('mref').addEventListener('click', async () => {
     showFetched();
   } catch (e) { $('msg2').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
   $('mref').disabled = false;
+});
+$('hist').addEventListener('click', async () => {
+  $('hist').disabled = true; $('msg3').textContent = 'Λήψη…';
+  try {
+    const r = await fetch(API.replace('/stock', '/history'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); $('msg3').textContent = j.error || 'Σφάλμα ' + r.status + '. Μήπως δεν έχει ενημερωθεί ο κώδικας του Worker;'; }
+    else {
+      const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+      a.href = url; a.download = 'arxeio-ethelonton-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000); $('msg3').textContent = 'Έγινε.';
+    }
+  } catch (e) { $('msg3').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('hist').disabled = false;
 });
 $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').checked));
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
