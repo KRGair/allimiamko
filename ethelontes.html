@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Εθελοντές φαγητού · Άλλη μια ΜΚΟ</title>
+<meta name="description" content="Ποιοι έχουν δηλώσει για το μεσημεριανό και το βραδινό, σήμερα και τις επόμενες 7 μέρες.">
+<meta property="og:title" content="Εθελοντές φαγητού · Άλλη μια ΜΚΟ">
+<meta property="og:image" content="https://krgair.github.io/allimiamko/cover.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace;overflow-x:clip}
+header,main{max-width:680px;margin:0 auto;width:100%}
+header{padding:28px 20px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+#upd{color:var(--mute);font-size:13px}
+.btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+main{padding:8px 20px 48px}
+.contact{border:1px solid var(--line);border-radius:4px;padding:12px 14px;margin:16px 0 8px;background:var(--soft)}
+.contact b{display:block;margin-bottom:4px}
+.contact div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.contact a{color:var(--ink);font-weight:700;white-space:nowrap}
+h2{font-size:15px;margin:28px 0 4px}
+h2 span{color:var(--mute);font-weight:400}
+.m{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line)}
+.m .n{text-align:right;white-space:nowrap;font-weight:700}
+.m .who{grid-column:1/-1;color:var(--mute);font-size:14px}
+.note{color:var(--mute);font-size:14px;margin-top:24px}
+.note a{color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Εθελοντές φαγητού</h1>
+  <p>Άλλη μια ΜΚΟ · σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
+  <div class="meta"><span id="upd">Φόρτωση…</span><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
+</header>
+<main>
+  <div class="contact">
+    <b>Επικοινωνία</b>
+    <div><span>Πέτρος Νικολάου</span><a href="tel:+306938193981">693 819 3981</a></div>
+    <div><span>Μάνος Πρωτοψάλτης</span><a href="tel:+306947042843">694 704 2843</a></div>
+  </div>
+  <div id="list"></div>
+  <p class="note" id="bf"></p>
+  <p class="note">Για να δηλωθείτε: <a href="#" target="_blank" rel="noopener">πρόγραμμα γευμάτων ↗</a></p>
+</main>
+<script>
+{
+const API = 'https://mko.petrosnikolaou.workers.dev/meals';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WDN = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+const dParse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const addD = (s, n) => { const d = dParse(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dNice = s => { const d = dParse(s); return WDN[d.getUTCDay()] + ' ' + d.getUTCDate() + '/' + (d.getUTCMonth() + 1); };
+
+fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(M => {
+  const days = []; for (let i = 0; i <= 7; i++) days.push(addD(M.today, i));
+  document.getElementById('list').innerHTML = days.map((d, i) => '<h2>' + esc(dNice(d)) + (i === 0 ? ' <span>σήμερα</span>' : i === 1 ? ' <span>αύριο</span>' : '') + '</h2>' +
+    M.meals.map(m => {
+      const n = (M.counts[d] || {})[m.id] || 0;
+      const who = ((M.names || {})[d] || {})[m.id] || [];
+      return '<div class="m"><span>' + esc(m.name) + ' <span class="who">' + esc(m.time) + '</span></span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
+        '<span class="who">' + (who.length ? esc(who.join(', ')) : n ? '' : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</span></div>';
+    }).join('')).join('');
+  if (M.breakfast) document.getElementById('bf').textContent = M.breakfast;
+  const now = new Date();
+  document.getElementById('upd').textContent = 'Ενημέρωση: ' + now.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' });
+}).catch(() => {
+  document.getElementById('upd').textContent = 'Δεν φορτώθηκε το πρόγραμμα.';
+  document.getElementById('list').innerHTML = '<p class="note">Δείτε το απευθείας στο πρόγραμμα γευμάτων παρακάτω.</p>';
+});
+}
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c04cd745d2194222ab9ef8bcd0b070b9"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
