@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Εθελοντές φαγητού · Άλλη μια ΜΚΟ</title>
-<meta name="description" content="Ποιοι έχουν δηλώσει για το μεσημεριανό και το βραδινό, σήμερα και τις επόμενες 7 μέρες.">
-<meta property="og:title" content="Εθελοντές φαγητού · Άλλη μια ΜΚΟ">
+<title>Εθελοντές · Άλλη μια ΜΚΟ</title>
+<meta name="description" content="Ποιοι έχουν δηλώσει για το μεσημεριανό και το βραδινό και ποιοι βρίσκονται στον χώρο για έκτακτες αποστολές, σήμερα και τις επόμενες 7 μέρες.">
+<meta property="og:title" content="Εθελοντές · Άλλη μια ΜΚΟ">
 <meta property="og:image" content="https://krgair.github.io/allimiamko/cover.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
@@ -33,16 +33,29 @@ h2 span{color:var(--mute);font-weight:400}
 .m .n{text-align:right;white-space:nowrap;font-weight:700}
 .m .who{grid-column:1/-1;color:var(--mute);font-size:14px}
 .note{color:var(--mute);font-size:14px;margin-top:24px}
+#ms{background:var(--ink);color:var(--bg);border-radius:4px;padding:16px 16px 6px;margin:16px 0 8px}
+#ms h2{margin:0 0 2px;font-size:17px}
+#ms .lead{margin:0 0 10px;font-size:13px;opacity:.8}
+#ms .x{border-top:1px solid rgba(246,241,228,.25);padding:10px 0}
+#ms .x b{display:block;font-size:16px}
+#ms .x .d{font-size:13px;opacity:.8}
+#ms .x .p{margin-top:2px}
+.demo{display:inline-block;margin-left:8px;font-size:12px;font-weight:400;border:1px solid currentColor;border-radius:4px;padding:0 6px;opacity:.8}
 .note a{color:var(--ink)}
 </style>
 </head>
 <body>
 <header>
-  <h1>Εθελοντές φαγητού</h1>
+  <h1>Εθελοντές</h1>
   <p>Άλλη μια ΜΚΟ · σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
   <div class="meta"><span id="upd">Φόρτωση…</span><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
 </header>
 <main>
+  <section id="ms" hidden aria-labelledby="msh">
+    <h2 id="msh">Έκτακτες αποστολές<span id="demo"></span></h2>
+    <p class="lead">Ποιοι από την ομάδα μας βρίσκονται στον χώρο. Για ενημέρωση των φορέων (Αστυνομία, Λιμενικό).</p>
+    <div id="msl"></div>
+  </section>
   <div class="contact">
     <b>Επικοινωνία</b>
     <div><span>Πέτρος Νικολάου</span><a href="tel:+306938193981">693 819 3981</a></div>
@@ -67,9 +80,26 @@ fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(
     M.meals.map(m => {
       const n = (M.counts[d] || {})[m.id] || 0;
       const who = ((M.names || {})[d] || {})[m.id] || [];
-      return '<div class="m"><span>' + esc(m.name) + ' <span class="who">' + esc(m.time) + '</span></span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
+      return '<div class="m"><span>' + esc(m.name) + '</span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
         '<span class="who">' + (who.length ? esc(who.join(', ')) : n ? '' : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</span></div>';
     }).join('')).join('');
+  // Έκτακτες αποστολές: [{day:'YYYY-MM-DD', title:'Μοίρασμα ρούχων στις 18:00', people:['…']}]
+  let ms = Array.isArray(M.missions) ? M.missions : [];
+  const demo = /[?&]demo\b/.test(location.search);
+  if (demo && !ms.length) ms = [
+    { day: M.today, title: 'Μοίρασμα ρούχων στις 18:00', people: ['Όνομα Επώνυμο', 'Όνομα Επώνυμο'] },
+    { day: addD(M.today, 1), title: 'Διανομή νερού στο λιμάνι στις 09:30', people: ['Όνομα Επώνυμο'] }];
+  ms = ms.filter(x => x && x.title && String(x.day || M.today) >= M.today && String(x.day || M.today) <= days[days.length - 1])
+         .sort((a, b) => String(a.day || '').localeCompare(String(b.day || '')));
+  if (ms.length) {
+    document.getElementById('ms').hidden = false;
+    if (demo) document.getElementById('demo').innerHTML = '<span class="demo">παράδειγμα</span>';
+    document.getElementById('msl').innerHTML = ms.map(x => {
+      const d = String(x.day || M.today), lbl = d === M.today ? 'Σήμερα' : d === addD(M.today, 1) ? 'Αύριο' : dNice(d);
+      const ppl = Array.isArray(x.people) ? x.people : [];
+      return '<div class="x"><span class="d">' + esc(lbl) + '</span><b>' + esc(x.title) + '</b><div class="p">' + (ppl.length ? 'Στον χώρο: ' + esc(ppl.join(', ')) : 'Δεν έχει δηλωθεί κανείς ακόμα.') + '</div></div>';
+    }).join('');
+  }
   if (M.breakfast) document.getElementById('bf').textContent = M.breakfast;
   if (M.fetched) { const [dd, tt] = M.fetched.split('T'), [y, mo, da] = dd.split('-'); document.getElementById('upd').textContent = 'Ενημέρωση: ' + da + '/' + mo + ', ' + tt; }
   else document.getElementById('upd').textContent = 'Ενημερώνεται στις 12:00 και 17:00';
