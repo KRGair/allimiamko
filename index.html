@@ -89,7 +89,10 @@ const AI_URL = 'https://mko.petrosnikolaou.workers.dev/';
 const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό', 'πότε χρειάζονται εθελοντές για φαγητό;', 'φόρμες και φορέματα για 2 γυναίκες', 'Τι υπάρχει τώρα;'];
 
 function scroll(){ log.scrollTop = log.scrollHeight; }
-function say(html, who){ const d = document.createElement('div'); d.className = 'm ' + who; d.innerHTML = html; log.append(d); scroll(); return d; }
+// Η απάντηση εμφανίζεται από την αρχή της (όχι από το τέλος). Οι ερωτήσεις και το «Ψάχνω…» πάνε στο τέλος.
+function toStart(d){ log.scrollTop += d.getBoundingClientRect().top - log.getBoundingClientRect().top - 12; }
+function say(html, who){ const d = document.createElement('div'); d.className = 'm ' + who; d.innerHTML = html; log.append(d);
+  if (who === 'bot' && !/class="note">Ψάχνω/.test(html)) toStart(d); else scroll(); return d; }
 const box = it => it.code != null && it.code !== '' ? ' <span class="box">[κούτα ' + esc(it.code) + ']</span>' : '';
 function names(items){
   return items.map(it => esc(it.name) + box(it)).join(', ');
@@ -233,6 +236,7 @@ async function ask(text){
   const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
   const raw = await viaAI(text);
   const isMeals = (raw && raw.topic === 'meals') || (MEAL_RE.test(E.norm(text)) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length));
+  if (wait) wait.remove();
   try {
     if (isMeals) await mealsAnswer(text, raw);
     else { const q = raw && E.fromAI(raw); render(q ? E.answerQ(idx, q) : E.answer(idx, text)); }
