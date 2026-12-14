@@ -29,7 +29,8 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;lette
 header p{margin:6px 0 0;color:var(--mute);font-size:15px}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
 #upd{color:var(--mute);font-size:13px}
-.btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
+.btns{display:flex;flex-wrap:nowrap;gap:8px}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
 .btn:hover{border-color:var(--ink)}
 .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 main{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
@@ -58,13 +59,14 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-of
 #send{border:0;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;border-radius:4px;padding:0 18px;min-height:48px;cursor:pointer}
 footer small{display:block;color:var(--mute);font-size:13px;margin-top:8px}
 @media(max-width:420px){.row{grid-template-columns:minmax(0,1fr)}.row>.alt{grid-column:1}}
+@media(max-width:420px){.btns{gap:6px}.btn{font-size:12px;padding:4px 7px}}
 </style>
 </head>
 <body>
 <header>
   <h1>Άλλη μια ΜΚΟ</h1>
   <p>σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
-  <div class="meta"><span id="upd">Φόρτωση αποθέματος…</span><a class="btn" href="apothema.html">[ όλο το απόθεμα → ]</a><a class="btn" href="ethelontes.html">[ εθελοντές φαγητού → ]</a></div>
+  <div class="meta"><span id="upd">Φόρτωση αποθέματος…</span><span class="btns"><a class="btn" href="apothema.html">[ απόθεμα → ]</a><a class="btn" href="ethelontes.html">[ εθελοντές φαγητού → ]</a></span></div>
 </header>
 <main id="log" aria-live="polite"></main>
 <div id="chips"></div>
