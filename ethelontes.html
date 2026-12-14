@@ -33,14 +33,11 @@ h2 span{color:var(--mute);font-weight:400}
 .m .n{text-align:right;white-space:nowrap;font-weight:700}
 .m .who{grid-column:1/-1;color:var(--mute);font-size:14px}
 .note{color:var(--mute);font-size:14px;margin-top:24px}
-#ms{background:var(--ink);color:var(--bg);border-radius:4px;padding:16px 16px 6px;margin:16px 0 8px}
-#ms h2{margin:0 0 2px;font-size:17px}
-#ms .lead{margin:0 0 10px;font-size:13px;opacity:.8}
-#ms .x{border-top:1px solid rgba(246,241,228,.25);padding:10px 0}
-#ms .x b{display:block;font-size:16px}
-#ms .x .d{font-size:13px;opacity:.8}
-#ms .x .p{margin-top:2px}
-.demo{display:inline-block;margin-left:8px;font-size:12px;font-weight:400;border:1px solid currentColor;border-radius:4px;padding:0 6px;opacity:.8}
+.x{background:var(--ink);color:var(--bg);border-radius:4px;padding:10px 12px;margin:6px 0 8px}
+.x .k{font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.8}
+.x b{display:block;font-size:16px;margin:2px 0}
+.x .p{font-size:14px}
+.demo{display:inline-block;margin-left:6px;font-size:11px;border:1px solid currentColor;border-radius:4px;padding:0 5px;text-transform:none}
 .note a{color:var(--ink)}
 </style>
 </head>
@@ -51,11 +48,6 @@ h2 span{color:var(--mute);font-weight:400}
   <div class="meta"><span id="upd">Φόρτωση…</span><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
 </header>
 <main>
-  <section id="ms" hidden aria-labelledby="msh">
-    <h2 id="msh">Έκτακτες αποστολές<span id="demo"></span></h2>
-    <p class="lead">Ποιοι από την ομάδα μας βρίσκονται στον χώρο. Για ενημέρωση των φορέων (Αστυνομία, Λιμενικό).</p>
-    <div id="msl"></div>
-  </section>
   <div class="contact">
     <b>Επικοινωνία</b>
     <div><span>Πέτρος Νικολάου</span><a href="tel:+306938193981">693 819 3981</a></div>
@@ -76,30 +68,27 @@ const dNice = s => { const d = dParse(s); return WDN[d.getUTCDay()] + ' ' + d.ge
 
 fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(M => {
   const days = []; for (let i = 0; i <= 7; i++) days.push(addD(M.today, i));
+  // Έκτακτη δράση: [{day:'YYYY-MM-DD', time:'18:00', title:'Μοίρασμα ρούχων', people:['…']}]
+  let ms = Array.isArray(M.missions) ? M.missions : [];
+  const demo = /[?&]demo\b/.test(location.search);
+  if (demo && !ms.length) ms = [
+    { day: M.today, time: '18:00', title: 'Μοίρασμα ρούχων', people: ['Όνομα Επώνυμο', 'Όνομα Επώνυμο'] },
+    { day: addD(M.today, 1), time: '09:30', title: 'Διανομή νερού στο λιμάνι', people: ['Όνομα Επώνυμο'] }];
+  const xOf = d => ms.filter(x => x && x.title && String(x.day || '') === d)
+    .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')))
+    .map(x => {
+      const ppl = Array.isArray(x.people) ? x.people : [];
+      return '<div class="x"><span class="k">Έκτακτη δράση' + (x.time ? ' · ' + esc(x.time) : '') + (demo && !M.missions?.length ? '<span class="demo">παράδειγμα</span>' : '') + '</span>' +
+        '<b>' + esc(x.title) + '</b><div class="p">' + (ppl.length ? esc(ppl.join(', ')) : 'Δεν έχει δηλωθεί κανείς ακόμα.') + '</div></div>';
+    }).join('');
   document.getElementById('list').innerHTML = days.map((d, i) => '<h2>' + esc(dNice(d)) + (i === 0 ? ' <span>σήμερα</span>' : i === 1 ? ' <span>αύριο</span>' : '') + '</h2>' +
+    xOf(d) +
     M.meals.map(m => {
       const n = (M.counts[d] || {})[m.id] || 0;
       const who = ((M.names || {})[d] || {})[m.id] || [];
       return '<div class="m"><span>' + esc(m.name + ' φαγητό') + '</span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
         '<span class="who">' + (who.length ? esc(who.join(', ')) : n ? '' : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</span></div>';
     }).join('')).join('');
-  // Έκτακτες αποστολές: [{day:'YYYY-MM-DD', title:'Μοίρασμα ρούχων στις 18:00', people:['…']}]
-  let ms = Array.isArray(M.missions) ? M.missions : [];
-  const demo = /[?&]demo\b/.test(location.search);
-  if (demo && !ms.length) ms = [
-    { day: M.today, title: 'Μοίρασμα ρούχων στις 18:00', people: ['Όνομα Επώνυμο', 'Όνομα Επώνυμο'] },
-    { day: addD(M.today, 1), title: 'Διανομή νερού στο λιμάνι στις 09:30', people: ['Όνομα Επώνυμο'] }];
-  ms = ms.filter(x => x && x.title && String(x.day || M.today) >= M.today && String(x.day || M.today) <= days[days.length - 1])
-         .sort((a, b) => String(a.day || '').localeCompare(String(b.day || '')));
-  if (ms.length) {
-    document.getElementById('ms').hidden = false;
-    if (demo) document.getElementById('demo').innerHTML = '<span class="demo">παράδειγμα</span>';
-    document.getElementById('msl').innerHTML = ms.map(x => {
-      const d = String(x.day || M.today), lbl = d === M.today ? 'Σήμερα' : d === addD(M.today, 1) ? 'Αύριο' : dNice(d);
-      const ppl = Array.isArray(x.people) ? x.people : [];
-      return '<div class="x"><span class="d">' + esc(lbl) + '</span><b>' + esc(x.title) + '</b><div class="p">' + (ppl.length ? 'Στον χώρο: ' + esc(ppl.join(', ')) : 'Δεν έχει δηλωθεί κανείς ακόμα.') + '</div></div>';
-    }).join('');
-  }
   if (M.breakfast) document.getElementById('bf').textContent = M.breakfast;
   if (M.fetched) { const [dd, tt] = M.fetched.split('T'), [y, mo, da] = dd.split('-'); document.getElementById('upd').textContent = 'Ενημέρωση: ' + da + '/' + mo + ', ' + tt; }
   else document.getElementById('upd').textContent = 'Ενημερώνεται στις 12:00 και 17:00';
