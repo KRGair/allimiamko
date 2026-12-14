@@ -91,7 +91,7 @@ fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(
     }).join('')).join('');
   if (M.breakfast) document.getElementById('bf').textContent = M.breakfast;
   if (M.fetched) { const [dd, tt] = M.fetched.split('T'), [y, mo, da] = dd.split('-'); document.getElementById('upd').textContent = 'Ενημέρωση: ' + da + '/' + mo + ', ' + tt; }
-  else document.getElementById('upd').textContent = 'Ενημερώνεται στις 12:00 και 17:00';
+  else document.getElementById('upd').textContent = 'Ενημερώνεται αυτόματα';
 }).catch(() => {
   document.getElementById('upd').textContent = 'Δεν φορτώθηκε το πρόγραμμα.';
   document.getElementById('list').innerHTML = '<p class="note">Δείτε το απευθείας στο πρόγραμμα γευμάτων παρακάτω.</p>';
