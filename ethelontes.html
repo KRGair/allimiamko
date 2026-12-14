@@ -69,16 +69,18 @@ const dNice = s => { const d = dParse(s); return WDN[d.getUTCDay()] + ' ' + d.ge
 fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(M => {
   const days = []; for (let i = 0; i <= 7; i++) days.push(addD(M.today, i));
   // Έκτακτη δράση: [{day:'YYYY-MM-DD', time:'18:00', title:'Μοίρασμα ρούχων', people:['…']}]
-  let ms = Array.isArray(M.missions) ? M.missions : [];
+  // Χειροκίνητες δράσεις (εμφανίζονται μόνο την ημέρα τους)
+  const LOCAL = [{ day: '2026-12-14', time: '16:30', title: 'Διανομή Ρούχων', people: ['Μάνος Πρωτοψάλτης'] }];
+  let ms = (Array.isArray(M.missions) ? M.missions : []).concat(LOCAL);
   const demo = /[?&]demo\b/.test(location.search);
-  if (demo && !ms.length) ms = [
+  if (demo) ms = ms.concat([
     { day: M.today, time: '18:00', title: 'Μοίρασμα ρούχων', people: ['Όνομα Επώνυμο', 'Όνομα Επώνυμο'] },
-    { day: addD(M.today, 1), time: '09:30', title: 'Διανομή νερού στο λιμάνι', people: ['Όνομα Επώνυμο'] }];
+    { day: addD(M.today, 1), time: '09:30', title: 'Διανομή νερού στο λιμάνι', people: ['Όνομα Επώνυμο'] }]);
   const xOf = d => ms.filter(x => x && x.title && String(x.day || '') === d)
     .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')))
     .map(x => {
       const ppl = Array.isArray(x.people) ? x.people : [];
-      return '<div class="x"><span class="k">Έκτακτη δράση' + (x.time ? ' · ' + esc(x.time) : '') + (demo && !M.missions?.length ? '<span class="demo">παράδειγμα</span>' : '') + '</span>' +
+      return '<div class="x"><span class="k">Έκτακτη δράση' + (x.time ? ' · ' + esc(x.time) : '') + (x.people && x.people[0] === 'Όνομα Επώνυμο' ? '<span class="demo">παράδειγμα</span>' : '') + '</span>' +
         '<b>' + esc(x.title) + '</b><div class="p">' + (ppl.length ? esc(ppl.join(', ')) : 'Δεν έχει δηλωθεί κανείς ακόμα.') + '</div></div>';
     }).join('');
   document.getElementById('list').innerHTML = days.map((d, i) => '<h2>' + esc(dNice(d)) + (i === 0 ? ' <span>σήμερα</span>' : i === 1 ? ' <span>αύριο</span>' : '') + '</h2>' +
