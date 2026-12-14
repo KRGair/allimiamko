@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Απόθεμα · Άλλη μια ΜΚΟ</title>
+<meta name="description" content="Τι υπάρχει αυτή τη στιγμή στην αποθήκη της ομάδας Άλλη μια ΜΚΟ, με κωδικό κούτας.">
+<meta property="og:title" content="Απόθεμα · Άλλη μια ΜΚΟ">
+<meta property="og:image" content="https://krgair.github.io/allimiamko/cover.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace;overflow-x:clip}
+header,main{max-width:680px;margin:0 auto;width:100%}
+header{padding:28px 20px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+#upd{color:var(--mute);font-size:13px}
+.btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+main{padding:16px 20px 48px}
+input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;border:1px solid var(--line);background:var(--soft);color:var(--ink);min-height:48px}
+h2{font-size:15px;margin:28px 0 4px;display:flex;justify-content:space-between;gap:12px}
+h2 span{color:var(--mute);font-weight:400}
+.it{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:12px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
+.box{font-weight:700;white-space:nowrap}
+.q{text-align:right;white-space:nowrap}
+.zero{color:var(--mute)}
+.zero .q::after{content:" (τελείωσε)"}
+#empty{color:var(--mute);margin-top:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Απόθεμα</h1>
+  <p>Άλλη μια ΜΚΟ · σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
+  <div class="meta"><span id="upd">Φόρτωση…</span><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
+</header>
+<main>
+  <input id="f" type="search" placeholder="Αναζήτηση, π.χ. μπουφάν ή 304" aria-label="Αναζήτηση στο απόθεμα">
+  <div id="list"></div>
+  <p id="empty" hidden>Δεν βρέθηκε κάτι.</p>
+</main>
+<script>
+{
+const API = 'https://mko.petrosnikolaou.workers.dev/stock';
+const ORDER = ['Αντρικά', 'Γυναικεία', 'Ενηλίκων', 'Παιδικά', 'Βρεφικά', 'Λευκά είδη'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ς/g, 'σ');
+let items = [];
+
+async function load(){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+  try { const r = await fetch(API, { cache: 'no-store', signal: ctl.signal }); if (r.ok) { const j = await r.json(); if (Array.isArray(j.items) && j.items.length) return j; } }
+  catch (e) {} finally { clearTimeout(t); }
+  return (await fetch('stock.json', { cache: 'no-store' })).json();
+}
+function draw(){
+  const q = norm(document.getElementById('f').value.trim());
+  const shown = items.filter(it => !q || norm(it.name + ' ' + it.cat + ' ' + it.code).includes(q));
+  const cats = [...new Set([...ORDER, ...shown.map(it => it.cat)])].filter(c => shown.some(it => it.cat === c));
+  document.getElementById('list').innerHTML = cats.map(c => {
+    const rows = shown.filter(it => it.cat === c);
+    const sum = rows.reduce((s, it) => s + (typeof it.qty === 'number' ? it.qty : 0), 0);
+    return '<h2>' + esc(c) + '<span>' + sum + ' τεμ.</span></h2>' + rows.map(it => {
+      const zero = typeof it.qty === 'number' && it.qty <= 0;
+      return '<div class="it' + (zero ? ' zero' : '') + '"><span class="box">[κούτα ' + esc(it.code) + ']</span><span>' + esc(it.name) + '</span><span class="q">' + esc(it.qty) + '</span></div>';
+    }).join('');
+  }).join('');
+  document.getElementById('empty').hidden = shown.length > 0;
+}
+document.getElementById('f').addEventListener('input', draw);
+load().then(s => {
+  items = s.items.filter(it => it.name).sort((a, b) => (+a.code || 0) - (+b.code || 0));
+  const [y, m, d] = String(s.updated).slice(0, 10).split('-'), hm = String(s.updated).slice(11, 16);
+  document.getElementById('upd').textContent = 'Ενημέρωση: ' + d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
+  draw();
+}).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα.'; });
+}
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c04cd745d2194222ab9ef8bcd0b070b9"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
