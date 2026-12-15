@@ -46,7 +46,7 @@ main{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:
 .tag.yes::before{content:"[✓] "}.tag.alt::before{content:"[~] "}.tag.part::before,.tag.no::before{content:"[✗] "}
 .row b{font-weight:700}
 .bot a{color:var(--ink)}
-.ai p{margin:0 0 6px}.ai .li{padding:5px 0 5px 14px;text-indent:-14px;border-top:1px solid var(--line)}
+.ai p{margin:0 0 6px}.ai .li{padding:6px 0 6px 14px;text-indent:-14px;border-top:1px solid var(--line)}.ai .li .sub{text-indent:0}
 .box{white-space:nowrap;font-weight:700;color:var(--ink)}
 .sub{color:var(--mute);font-size:14px}
 .row>.alt{grid-column:2;font-size:15px;border-left:2px solid var(--line);padding:2px 0 2px 10px;margin-top:4px}
@@ -322,6 +322,19 @@ function aiHtml(txt){
   const lines = String(txt).split(/\n+/).map(l => l.trim()).filter(Boolean);
   return '<div class="ai">' + lines.map((l, i) => /^[-•*]\s+/.test(l) ? '<div class="li">• ' + f(l.replace(/^[-•*]\s+/, '')) + '</div>' : i === 0 ? '<p class="hl">' + f(l) + '</p>' : '<p>' + f(l) + '</p>').join('') + '</div>';
 }
+// Τα είδη τα διαλέγει το AI με τον κωδικό της κούτας· όνομα και απόθεμα τα γράφει η σελίδα από το πραγματικό απόθεμα.
+function aiItems(list){
+  const by = new Map(idx.map(it => [String(it.code), it])), seen = new Set();
+  let h = '', short = false;
+  for (const x of Array.isArray(list) ? list : []) {
+    const it = by.get(String(x && x.code)); if (!it || seen.has(it.code)) continue; seen.add(it.code);
+    const n = Math.max(0, +x.n || 0), q = it.qty, num = typeof q === 'number';
+    let sub = !num ? 'υπάρχουν: ' + esc(q || '?') : q === 0 ? 'δεν υπάρχει αυτή τη στιγμή' : n ? (n <= q ? 'χρειάζονται ' + n + ' · υπάρχουν ' + q : 'χρειάζονται ' + n + ' · υπάρχουν μόνο ' + q) : 'υπάρχουν ' + q;
+    if (num && n > q) short = true;
+    h += '<div class="li">• ' + esc(it.name) + box(it) + '<div class="sub">' + sub + '</div></div>';
+  }
+  return h + (short ? '<p class="note">Προσοχή: κάποια είδη δεν φτάνουν για όλους.</p>' : '');
+}
 const lastText = () => { const b = [...log.querySelectorAll('.m.bot')].pop(); return b ? b.innerText.replace(/\n{2,}/g, '\n').slice(0, 900) : ''; };
 
 async function ask(text){
@@ -341,7 +354,7 @@ async function ask(text){
       // Πρώτα το AI· για φαγητό και πεδίο δείχνουμε το πραγματικό πρόγραμμα.
       if (raw.topic === 'field') await fieldAnswer(text, raw.days);
       else if (raw.topic === 'meals') await mealsAnswer(text, raw);
-      else if (raw.answer.trim()) say(aiHtml(raw.answer) + (raw.topic === 'items' ? updNote() : ''), 'bot');
+      else if (raw.answer.trim() || aiItems(raw.items)) say('<div class="ai">' + aiHtml(raw.answer).replace(/^<div class="ai">|<\/div>$/g, '') + aiItems(raw.items) + '</div>' + (raw.topic === 'items' ? updNote() : ''), 'bot');
       else render(E.answerQ(idx, carry(E.parse(text), text)), text);
     } else if (FIELD_RE.test(nt) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length)) await fieldAnswer(text);
     else if ((raw && raw.topic === 'meals') || (MEAL_RE.test(nt) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length))) await mealsAnswer(text, raw);
