@@ -184,8 +184,10 @@
       }
       // Πρώτα τα κανονικά είδη για όλες τις γραμμές, μετά τα παρόμοια από ό,τι περισσεύει
       const rows = lines.map(L => {
-        const r = take(find(index, L.cid, g, age), need, pool);
-        return { ...L, need, main: r.out, got: r.got, alt: [], altGot: 0 };
+        const list = find(index, L.cid, g, age);
+        const r = take(list, need, pool);
+        const total = list.reduce((t, it) => t + amount(it), 0); // σύνολο σε όλες τις κούτες (αντρικά/γυναικεία + ενηλίκων)
+        return { ...L, need, main: r.out, got: r.got, alt: [], altGot: 0, total, boxes: list.filter(has).map(it => it.code) };
       });
       for (const r of rows) {
         if (r.got >= need) continue;

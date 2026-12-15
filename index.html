@@ -131,13 +131,16 @@ function who(b){
 const TAG = { yes: 'Ναι', alt: 'Με παρόμοιο', part: 'Λείπουν', no: 'Δεν γίνεται' };
 const ppl = n => n === 1 ? '1 άτομο' : n + ' άτομα';
 
+const tot = n => n === Infinity ? 'διάφορα' : String(n);
+const boxesTxt = b => b && b.length ? '<div class="sub">' + (b.length === 1 ? 'κούτα ' : 'κούτες ') + b.map(esc).join(', ') + '</div>' : '';
 function rowText(r, counted){
   let h = '';
-  const N = r.need;
-  if (r.status === 'yes') h += counted ? (N === 1 ? 'Ναι, υπάρχει.' : 'Ναι, φτάνουν για όλους (' + N + ').') : 'Ναι, υπάρχουν.';
-  else if (r.got > 0) h += 'Υπάρχουν μόνο για ' + r.got + ' από τους ' + N + '.';
+  const N = r.need, T = r.total;
+  // Πρώτα το σύνολο που έχουμε (όλες οι κούτες μαζί), μετά αν καλύπτει ή τι λείπει.
+  if (r.status === 'yes') h += counted ? 'Έχουμε ' + tot(T) + ' συνολικά, μας καλύπτουν (χρειάζονται ' + N + ').' : 'Έχουμε ' + tot(T) + ' συνολικά.';
+  else if (r.got > 0) h += 'Έχουμε ' + tot(r.got) + ' συνολικά, χρειάζονται ' + N + ' · λείπουν ' + (N - r.got) + '.';
   else h += 'Δεν υπάρχουν' + (r.elsewhere.length ? ' (υπάρχουν μόνο ' + r.elsewhere.map(g => E.GROUPS[g].adj).join(', ') + ')' : '') + '.';
-  let sub = r.main.length ? '<div class="sub">' + list(r.main, counted) + '</div>' : '';
+  let sub = boxesTxt(r.boxes);
   let alt = '';
   if (r.status !== 'yes') {
     if (r.alt.length) alt += 'Αντί γι\' αυτά προτείνουμε: ' + list(r.alt, counted) + '. ';
@@ -323,17 +326,28 @@ function aiHtml(txt){
   return '<div class="ai">' + lines.map((l, i) => /^[-•*]\s+/.test(l) ? '<div class="li">• ' + f(l.replace(/^[-•*]\s+/, '')) + '</div>' : i === 0 ? '<p class="hl">' + f(l) + '</p>' : '<p>' + f(l) + '</p>').join('') + '</div>';
 }
 // Τα είδη τα διαλέγει το AI με τον κωδικό της κούτας· όνομα και απόθεμα τα γράφει η σελίδα από το πραγματικό απόθεμα.
+// Κάθε ομάδα: {label, need, codes[]}. Πρώτα το ΣΥΝΟΛΟ που έχουμε (όλες οι κούτες μαζί), μετά αν καλύπτει ή τι λείπει.
 function aiItems(list){
-  const by = new Map(idx.map(it => [String(it.code), it])), seen = new Set();
-  let h = '', short = false;
-  for (const x of Array.isArray(list) ? list : []) {
-    const it = by.get(String(x && x.code)); if (!it || seen.has(it.code)) continue; seen.add(it.code);
-    const n = Math.max(0, +x.n || 0), q = it.qty, num = typeof q === 'number';
-    let sub = !num ? 'υπάρχουν: ' + esc(q || '?') : q === 0 ? 'δεν υπάρχει αυτή τη στιγμή' : n ? (n <= q ? 'χρειάζονται ' + n + ' · υπάρχουν ' + q : 'χρειάζονται ' + n + ' · υπάρχουν μόνο ' + q) : 'υπάρχουν ' + q;
-    if (num && n > q) short = true;
-    h += '<div class="li">• ' + esc(it.name) + box(it) + '<div class="sub">' + sub + '</div></div>';
+  const by = new Map(idx.map(it => [String(it.code), it]));
+  let L = Array.isArray(list) ? list : [];
+  if (L.length && L[0] && L[0].codes === undefined && L[0].code !== undefined) // παλιά μορφή {code, n}
+    L = L.map(x => { const it = by.get(String(x.code)); return { label: it ? it.name : '', need: x.n, codes: [x.code] }; });
+  const rows = [], miss = [];
+  for (const x of L) {
+    const its = [...new Set((Array.isArray(x && x.codes) ? x.codes : []).map(c => by.get(String(c))).filter(Boolean))];
+    if (!its.length) continue;
+    const need = Math.max(0, +x.need || 0), T = its.reduce((t, it) => t + (typeof it.qty === 'number' ? it.qty : Infinity), 0);
+    const label = String(x.label || its[0].name).trim();
+    let line;
+    if (T === 0) { line = 'δεν υπάρχουν αυτή τη στιγμή' + (need ? ' · <b>λείπουν ' + need + '</b>' : ''); if (need) miss.push(label + ' ' + need); }
+    else if (!need) line = 'έχουμε ' + tot(T) + ' συνολικά';
+    else if (need <= T) line = 'έχουμε ' + tot(T) + ' συνολικά, μας καλύπτουν (χρειάζονται ' + need + ')';
+    else { line = 'έχουμε ' + T + ' συνολικά, χρειάζονται ' + need + ' · <b>λείπουν ' + (need - T) + '</b>'; miss.push(label + ' ' + (need - T)); }
+    rows.push({ need, html: '<div class="li">• <b>' + esc(label) + ':</b> ' + line + boxesTxt(its.map(it => it.code)) + '</div>' });
   }
-  return h + (short ? '<p class="note">Προσοχή: κάποια είδη δεν φτάνουν για όλους.</p>' : '');
+  if (!rows.length) return { head: '', html: '' };
+  const head = !rows.some(r => r.need) ? '' : !miss.length ? 'Ναι, μας καλύπτουν όλα.' : 'Δεν φτάνουν όλα. Λείπουν: ' + miss.join(', ') + '.';
+  return { head, html: rows.map(r => r.html).join('') };
 }
 const lastText = () => { const b = [...log.querySelectorAll('.m.bot')].pop(); return b ? b.innerText.replace(/\n{2,}/g, '\n').slice(0, 900) : ''; };
 
@@ -354,7 +368,11 @@ async function ask(text){
       // Πρώτα το AI· για φαγητό και πεδίο δείχνουμε το πραγματικό πρόγραμμα.
       if (raw.topic === 'field') await fieldAnswer(text, raw.days);
       else if (raw.topic === 'meals') await mealsAnswer(text, raw);
-      else if (raw.answer.trim() || aiItems(raw.items)) say('<div class="ai">' + aiHtml(raw.answer).replace(/^<div class="ai">|<\/div>$/g, '') + aiItems(raw.items) + '</div>' + (raw.topic === 'items' ? updNote() : ''), 'bot');
+      else if (raw.answer.trim() || aiItems(raw.items).html) {
+        const A = aiItems(raw.items);
+        const txt = A.head ? (A.head + '\n' + raw.answer.replace(/^(ναι|όχι|οχι)[^.!;]*[.!]\s*/i, '')) : raw.answer;
+        say('<div class="ai">' + aiHtml(txt).replace(/^<div class="ai">|<\/div>$/g, '') + A.html + '</div>' + (raw.topic === 'items' ? updNote() : ''), 'bot');
+      }
       else render(E.answerQ(idx, carry(E.parse(text), text)), text);
     } else if (FIELD_RE.test(nt) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length)) await fieldAnswer(text);
     else if ((raw && raw.topic === 'meals') || (MEAL_RE.test(nt) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length))) await mealsAnswer(text, raw);
