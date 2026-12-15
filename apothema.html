@@ -18,6 +18,7 @@ header{padding:28px 20px 16px;border-bottom:1px solid var(--line)}
 h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
 header p{margin:6px 0 0;color:var(--mute);font-size:15px}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+.avail{color:var(--mute);font-size:13px;margin:0 0 12px}
 #upd{color:var(--mute);font-size:13px}
 .btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
 .btn:hover{border-color:var(--ink)}
@@ -48,6 +49,7 @@ h1{display:flex;align-items:center;gap:.35em}
   <div class="meta"><span id="upd">Φόρτωση…</span><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
 </header>
 <main>
+  <p class="avail">Η διαθεσιμότητα αλλάζει κάθε μέρα. Επιβεβαιώστε με την ομάδα πριν έρθετε.</p>
   <input id="f" type="search" placeholder="Αναζήτηση, π.χ. μπουφάν ή 304" aria-label="Αναζήτηση στο απόθεμα">
   <div id="list"></div>
   <p id="empty" hidden>Δεν βρέθηκε κάτι.</p>
@@ -84,7 +86,7 @@ document.getElementById('f').addEventListener('input', draw);
 load().then(s => {
   items = s.items.filter(it => it.name).sort((a, b) => (+a.code || 0) - (+b.code || 0));
   const [y, m, d] = String(s.updated).slice(0, 10).split('-'), hm = String(s.updated).slice(11, 16);
-  document.getElementById('upd').textContent = 'Ενημέρωση: ' + d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
+  document.getElementById('upd').textContent = 'Τελευταία ενημέρωση αποθήκης: ' + d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
   draw();
 }).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα.'; });
 }

@@ -86,7 +86,7 @@ h1{display:flex;align-items:center;gap:.35em}
 <header>
   <h1><a class="home" href="./" title="Αρχική" aria-label="Αρχική"><img src="logo.png?v=3" alt="" width="26" height="28"></a><span>Άλλη μια ΜΚΟ</span></h1>
   <p>σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
-  <div class="meta"><span id="upd">Φόρτωση αποθέματος…</span><span class="btns"><a class="btn" href="apothema.html">[ απόθεμα → ]</a><a class="btn" href="ethelontes.html">[ εθελοντές → ]</a></span></div>
+  <div class="meta"><span class="btns"><a class="btn" href="apothema.html">[ απόθεμα → ]</a><a class="btn" href="ethelontes.html">[ εθελοντές → ]</a></span></div>
 </header>
 <div class="stage" id="stage"><main id="log" aria-live="polite"></main></div>
 <div id="chips"></div>
@@ -95,7 +95,7 @@ h1{display:flex;align-items:center;gap:.35em}
     <input id="q" type="text" placeholder="π.χ. μπουφάν και παπούτσια για 3 άντρες" aria-label="Το αίτημά σας">
     <button id="send" type="submit">Ρώτα</button>
   </form>
-  <small>Η διαθεσιμότητα αλλάζει κάθε μέρα. Επιβεβαιώστε με την ομάδα πριν έρθετε. Μην γράφετε ονόματα ή άλλα προσωπικά στοιχεία.</small>
+  <small>Μην γράφετε ονόματα ή άλλα προσωπικά στοιχεία.</small>
 </div></footer>
 <script src="engine.js"></script>
 <script>
@@ -159,13 +159,15 @@ function headline(b, counted){
 // ---- Συμπληρωματικές ερωτήσεις όταν κάτι δεν είναι σαφές ----
 // CTX: η προηγούμενη ερώτηση· η επόμενη σύντομη απάντηση (ή το κουμπί) ενώνεται μαζί της.
 let CTX = null;
+let UPD = '';
+const updNote = () => UPD ? '<p class="note">Τελευταία ενημέρωση αποθήκης: ' + esc(UPD) + '.</p>' : '';
 const ITEM_CHIPS = ['ρούχα', 'μπουφάν', 'παπούτσια', 'φόρμες', 'ζεστά ρούχα', 'κουβέρτες', 'βρεφικά είδη', 'εθελοντές φαγητού'];
 const GROUP_CHIPS = ['άντρες', 'γυναίκες', 'παιδιά', 'βρέφη', 'οικογένεια'];
 function follow(q, opts){ return '<p class="fq">' + esc(q) + '</p><div class="fu">' + opts.map(o => '<button type="button" data-f="' + esc(o) + '">' + esc(o) + '</button>').join('') + '</div>'; }
 function render(a, text){
   CTX = null;
   const oth = a.q && a.q.other && a.q.other.length ? '<p class="note">Δεν έχουμε στη λίστα μας: ' + esc(a.q.other.join(', ')) + '.</p>' : '';
-  if (a.kind === 'other') { CTX = groupsOnly(a.q) ? text : null; return say(oth.replace('class="note"', '') + follow('Μήπως χρειάζεστε κάτι από αυτά;', ITEM_CHIPS), 'bot'); }
+  if (a.kind === 'other') { CTX = groupsOnly(a.q) ? text : null; return say(oth.replace('class="note"', '') + follow('Μήπως χρειάζεστε κάτι από αυτά;', ITEM_CHIPS) + updNote(), 'bot'); }
   if (a.kind === 'help') { CTX = null; return say('<div>Δεν κατάλαβα ακριβώς τι ζητάτε.</div>' + follow('Τι χρειάζεστε;', ITEM_CHIPS) + '<p class="note">Ή γράψτε το είδος και για ποιους, π.χ. «παπούτσια για 2 παιδιά».</p>', 'bot'); }
   let h = '';
   for (const b of a.blocks){
@@ -180,7 +182,7 @@ function render(a, text){
     h += '<p class="note">Γράψτε και πόσα άτομα είναι, για να δούμε αν φτάνουν.</p>';
     if (un.length === 1) { const G = E.GROUPS[un[0].g]; h += follow('Πόσοι είναι;', [1, 2, 3, 5, 10].map(n => 'για ' + n + ' ' + (n === 1 ? G.one : G.many))); CTX = text; }
   }
-  say(h, 'bot');
+  say(h + updNote(), 'bot');
 }
 function groupsOnly(q){ return q && q.groups && q.groups.length > 0; }
 function help(msg){
@@ -192,7 +194,7 @@ function all(){
   for (const it of idx) if (it.qty == null || typeof it.qty !== 'number' || it.qty > 0) (by[it.cat] = by[it.cat] || []).push(it);
   let h = '<h3>Τι υπάρχει τώρα</h3>';
   for (const c in by) h += '<div class="row"><span class="tag yes">' + esc(c) + '</span><div class="sub">' + names(by[c]) + '</div></div>';
-  say(h, 'bot');
+  say(h + updNote(), 'bot');
 }
 async function viaAI(text){
   if (!AI_URL) return null;
@@ -339,9 +341,9 @@ loadStock().then(s => {
   cfg = s; idx = E.makeIndex(s);
   const [y, m, d] = String(s.updated).slice(0, 10).split('-');
   const hm = String(s.updated).slice(11, 16);
-  document.getElementById('upd').textContent = 'Ενημέρωση αποθέματος: ' + d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
+  UPD = d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
   say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει το krgAI. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό», «πότε χρειάζονται εθελοντές για φαγητό;» ή «ποιοι θα βρίσκονται αύριο στη διανομή ρούχων;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
-}).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα'; say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
+}).catch(() => { say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
 }
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c04cd745d2194222ab9ef8bcd0b070b9"}'></script><!-- End Cloudflare Web Analytics -->
