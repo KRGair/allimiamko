@@ -118,7 +118,8 @@
     return index.filter(it => it.groups.includes(g)
       && (conceptId === 'bedding' || it.cat !== 'Λευκά είδη')
       && (ids === null || ids.some(x => it.tags.has(x)))
-      && (age == null || g !== 'kids' || !it.age || (age >= it.age[0] && age <= it.age[1])));
+      && (age == null || g !== 'kids' || !it.age || (age >= it.age[0] && age <= it.age[1])))
+      .sort((a, b) => (a.cat === 'Ενηλίκων') - (b.cat === 'Ενηλίκων')); // πρώτα αντρικά/γυναικεία, μετά ενηλίκων
   }
 
   // Σετ: τι σημαίνει «ρούχα / πλήρες σετ / χειμωνιάτικα» για κάθε ομάδα. [έννοια, ετικέτα γραμμής]
