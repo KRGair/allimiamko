@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Ενημέρωση αποθέματος</title>
+<title>Διαχείριση</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
@@ -46,8 +46,8 @@ h1{display:flex;align-items:center;gap:.35em}
 </head>
 <body>
 <main>
-  <h1><a class="home" href="./" title="Αρχική" aria-label="Αρχική"><img src="logo.png?v=3" alt="" width="26" height="28"></a><span>Ενημέρωση αποθέματος</span></h1>
-  <p class="mute">Για τον διαχειριστή. Αλλάζει αυτό που βλέπει το chat της σελίδας.</p>
+  <h1><a class="home" href="./" title="Αρχική" aria-label="Αρχική"><img src="logo.png?v=3" alt="" width="26" height="28"></a><span>Διαχείριση</span></h1>
+  <p class="mute">Για τον διαχειριστή.</p>
   <section id="gate">
     <label for="pw0">Κωδικός διαχείρισης</label>
     <input id="pw0" type="password" autocomplete="current-password">
@@ -56,23 +56,9 @@ h1{display:flex;align-items:center;gap:.35em}
     <div id="msg0" role="status"></div>
   </section>
   <section id="app" hidden>
-  <ol>
-    <li>Άνοιξε το <a href="https://claude.ai/artifact/5k5Nqu7dnkm9XDrdBVDctb" target="_blank" rel="noopener">Sheet αποθέματος</a>, καρτέλα «Απόθεμα».</li>
-    <li>Επίλεξε τις στήλες Κωδικός έως Απόθεμα, μαζί με την επικεφαλίδα, και κάνε αντιγραφή.</li>
-    <li>Επικόλλησε εδώ, έλεγξε τον πίνακα και πάτα «Ενημέρωση σελίδας».</li>
-  </ol>
-
-  <label for="paste">Επικόλληση από το Sheet</label>
-  <textarea id="paste" placeholder="Κωδικός	Είδος	Κατηγορία	Απόθεμα&#10;101	Βερμούδες	Αντρικά	9&#10;…"></textarea>
-  <div class="row"><button class="ghost" id="cur" type="button">Φόρτωσε το τρέχον απόθεμα της σελίδας</button></div>
-
-  <div id="prev"></div>
-
-
-  <div class="row">
-    <button id="save" type="button" disabled>Ενημέρωση σελίδας</button>
-    <a class="btn" href="./">Πίσω στη σελίδα</a>
-  </div>
+  <h2 style="font-size:18px;margin:24px 0 4px">Απόθεμα</h2>
+  <p class="mute">Το απόθεμα ενημερώνεται πλέον μόνο του από το Google Sheet. Ό,τι αλλάζει εκεί, η σελίδα και το Mango το βλέπουν σε περίπου 1 λεπτό. Εδώ δεν χρειάζεται τίποτα.</p>
+  <div class="row"><button class="ghost" id="cur" type="button">Τι βλέπει τώρα η σελίδα;</button><a class="btn" href="apothema.html">Δες τη σελίδα αποθέματος</a></div>
   <div id="msg" role="status"></div>
 
   <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Εθελοντές φαγητού</h2>
@@ -90,10 +76,8 @@ h1{display:flex;align-items:center;gap:.35em}
 <script>
 {
 const API = 'https://mko.petrosnikolaou.workers.dev/stock';
-const CATS = ['Αντρικά', 'Γυναικεία', 'Ενηλίκων', 'Παιδικά', 'Βρεφικά', 'Λευκά είδη'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let items = [];
 
 let PW = '';
 async function enter(pw, keep){
@@ -105,7 +89,7 @@ async function enter(pw, keep){
     if (!r.ok && r.status !== 400) { $('msg0').textContent = j.error || ('Σφάλμα ' + r.status); try { localStorage.removeItem('mko-admin-pw'); } catch (e) {} return; }
     PW = pw;
     try { if (keep) localStorage.setItem('mko-admin-pw', pw); else localStorage.removeItem('mko-admin-pw'); } catch (e) {}
-    $('gate').hidden = true; $('app').hidden = false; $('paste').focus(); showFetched();
+    $('gate').hidden = true; $('app').hidden = false; showFetched();
   } catch (e) { $('msg0').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
 }
 const MEALS = 'https://mko.petrosnikolaou.workers.dev/meals';
@@ -140,61 +124,14 @@ $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').chec
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
 try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('keep0').checked = true; enter(k, true); } } catch (e) {}
 
-function parse(text){
-  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim());
-  if (!lines.length) return [];
-  const split = l => l.includes('\t') ? l.split('\t') : l.split(/;|,(?=\S)/);
-  let col = { code: 0, name: 1, cat: 2, qty: 3 };
-  const head = split(lines[0]).map(x => x.trim().toLowerCase());
-  if (head.some(h => h.includes('είδος'))) {
-    const f = w => head.findIndex(h => h.includes(w));
-    col = { code: f('κωδικ'), name: f('είδος'), cat: f('κατηγορ'), qty: f('απόθεμα') };
-    lines.shift();
-  }
-  return lines.map(l => {
-    const c = split(l).map(x => x.trim());
-    const q = (c[col.qty] || '').replace(/\s/g, '');
-    return { code: c[col.code] ?? '', name: c[col.name] || '', cat: c[col.cat] || '', qty: /^-?\d+$/.test(q) ? Math.max(0, +q) : (c[col.qty] || '') };
-  }).filter(it => it.name);
-}
-
-function preview(){
-  items = parse($('paste').value);
-  $('save').disabled = !items.length;
-  if (!items.length) { $('prev').innerHTML = $('paste').value.trim() ? '<p class="warn">Δεν αναγνωρίστηκαν είδη. Αντέγραψε μαζί και την επικεφαλίδα.</p>' : ''; return; }
-  const odd = items.filter(it => !CATS.includes(it.cat));
-  const total = items.reduce((s, it) => s + (typeof it.qty === 'number' ? it.qty : 0), 0);
-  $('prev').innerHTML = '<p>' + items.length + ' είδη, ' + total + ' τεμάχια συνολικά.</p>' +
-    (odd.length ? '<p class="warn">Άγνωστη κατηγορία σε: ' + esc(odd.map(it => it.name).join(', ')) + '. Το chat δεν θα ξέρει για ποιους είναι.</p>' : '') +
-    '<div class="scroll"><table><thead><tr><th>Κωδ.</th><th>Είδος</th><th>Κατηγορία</th><th>Απόθεμα</th></tr></thead><tbody>' +
-    items.map(it => '<tr><td>' + esc(it.code) + '</td><td>' + esc(it.name) + '</td><td>' + esc(it.cat) + '</td><td class="n">' + esc(it.qty) + '</td></tr>').join('') +
-    '</tbody></table></div>';
-}
-$('paste').addEventListener('input', preview);
-
 $('cur').addEventListener('click', async () => {
   $('msg').textContent = 'Φόρτωση…';
   try {
-    let r = await fetch(API, { cache: 'no-store' });
-    if (!r.ok) r = await fetch('stock.json', { cache: 'no-store' });
-    const s = await r.json();
-    $('paste').value = 'Κωδικός\tΕίδος\tΚατηγορία\tΑπόθεμα\n' + s.items.map(it => [it.code, it.name, it.cat, it.qty].join('\t')).join('\n');
-    preview();
-    $('msg').textContent = 'Αυτό είναι το απόθεμα που βλέπει τώρα η σελίδα (' + String(s.updated).replace('T', ', ') + ').';
+    const s = await (await fetch(API, { cache: 'no-store' })).json();
+    const total = s.items.reduce((t, it) => t + (typeof it.qty === 'number' ? it.qty : 0), 0);
+    $('msg').textContent = s.items.length + ' είδη, ' + total + ' τεμάχια. Τελευταία κίνηση: ' + String(s.updated).replace('T', ', ') +
+      (s.source === 'sheet' ? ' (από το Google Sheet).' : ' (εφεδρικό αντίγραφο: το Google Sheet δεν απάντησε).');
   } catch (e) { $('msg').textContent = 'Δεν φορτώθηκε.'; }
-});
-
-$('save').addEventListener('click', async () => {
-  if (!items.length) return;
-  $('save').disabled = true; $('msg').textContent = 'Αποθήκευση…';
-  try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW, items }) });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) {
-      $('msg').textContent = 'Έγινε. Η σελίδα δείχνει τώρα ' + j.count + ' είδη, ενημέρωση ' + String(j.updated).replace('T', ', ') + '.';
-    } else $('msg').textContent = j.error || ('Σφάλμα ' + r.status);
-  } catch (e) { $('msg').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
-  $('save').disabled = !items.length;
 });
 }
 </script>

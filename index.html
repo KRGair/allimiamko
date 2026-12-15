@@ -374,7 +374,7 @@ form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.v
 document.getElementById('chips').innerHTML = EXAMPLES.map(x => '<button type="button">' + esc(x) + '</button>').join('');
 document.getElementById('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ask(b.textContent); });
 
-// Το πιο πρόσφατο απόθεμα το κρατά το Worker (το ανεβάζει ο διαχειριστής από το admin.html).
+// Το απόθεμα το δίνει το Worker, που το διαβάζει από το Google Sheet.
 // Αν δεν απαντήσει, χρησιμοποιούμε το stock.json του repository.
 async function loadStock(){
   if (AI_URL) {
