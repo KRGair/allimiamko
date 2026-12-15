@@ -67,7 +67,16 @@ h1{display:flex;align-items:center;gap:.35em}
 .home{display:inline-flex;flex:none;border-radius:4px;line-height:0}
 .home img{height:.82em;width:auto}
 .home:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-#log{background:url(mango-lines.png) center/auto 88% no-repeat}
+/* Μάνγκο από γραμμές πίσω από τις απαντήσεις: «ζωγραφίζεται» μία φορά, και «αναπνέει» όσο το krgAI σκέφτεται */
+.stage{flex:1;min-height:0;display:flex;position:relative}
+.stage::before{content:"";position:absolute;inset:4% 0;background:url(mango-lines.png?v=4) center/contain no-repeat;opacity:.75;pointer-events:none;
+  -webkit-mask:linear-gradient(to bottom,#000 45%,transparent 55%) 0 100%/100% 220% no-repeat;mask:linear-gradient(to bottom,#000 45%,transparent 55%) 0 100%/100% 220% no-repeat;
+  animation:draw 2.6s ease-out .2s forwards}
+.stage.thinking::before{animation:draw 0s forwards,breathe 1.8s ease-in-out infinite}
+@keyframes draw{to{-webkit-mask-position:0 0;mask-position:0 0}}
+@keyframes breathe{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.035)}}
+@media (prefers-reduced-motion:reduce){.stage::before{animation:none;-webkit-mask:none;mask:none}.stage.thinking::before{animation:none}}
+#log{position:relative}
 </style>
 <link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon.ico?v=3" sizes="any">
@@ -79,7 +88,7 @@ h1{display:flex;align-items:center;gap:.35em}
   <p>σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
   <div class="meta"><span id="upd">Φόρτωση αποθέματος…</span><span class="btns"><a class="btn" href="apothema.html">[ απόθεμα → ]</a><a class="btn" href="ethelontes.html">[ εθελοντές → ]</a></span></div>
 </header>
-<main id="log" aria-live="polite"></main>
+<div class="stage" id="stage"><main id="log" aria-live="polite"></main></div>
 <div id="chips"></div>
 <footer><div>
   <form id="f" autocomplete="off">
@@ -258,7 +267,7 @@ async function ask(text){
   if (CTX && text.split(/\s+/).length <= 4) text = CTX + ' ' + text;
   CTX = null;
   if (/^(τι υπαρχει|ολα|λιστα|what do you have|list)/.test(E.norm(text).replace(/[;?]/g, '').trim())) return all();
-  busy = true;
+  busy = true; document.getElementById('stage').classList.add('thinking');
   const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
   const raw = await viaAI(text);
   const isMeals = (raw && raw.topic === 'meals') || (MEAL_RE.test(E.norm(text)) && !(raw && Array.isArray(raw.wanted) && raw.wanted.length));
@@ -266,7 +275,7 @@ async function ask(text){
   try {
     if (isMeals) await mealsAnswer(text, raw);
     else { const q = raw && E.fromAI(raw); render(q ? E.answerQ(idx, q) : E.answer(idx, text), text); }
-  } finally { if (wait) wait.remove(); busy = false; }
+  } finally { if (wait) wait.remove(); busy = false; document.getElementById('stage').classList.remove('thinking'); }
 }
 log.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) ask(b.dataset.f); });
 form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.value = ''; inp.focus(); });
