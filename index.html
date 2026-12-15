@@ -106,7 +106,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 let idx = [], cfg = { showCounts: false };
 // Διεύθυνση του Cloudflare Worker για το Gemini. Κενό = μόνο ο τοπικός μηχανισμός.
 const AI_URL = 'https://mko.petrosnikolaou.workers.dev/';
-const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό', 'πότε χρειάζονται εθελοντές για φαγητό;', 'φόρμες και φορέματα για 2 γυναίκες', 'Τι υπάρχει τώρα;'];
+const EXAMPLES = ['μπουφάν και παπούτσια για 3 άντρες', 'μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό', 'πότε χρειάζονται εθελοντές για φαγητό;', 'ποιοι θα βρίσκονται σήμερα με τους μετανάστες;', 'φόρμες και φορέματα για 2 γυναίκες', 'Τι υπάρχει τώρα;'];
 
 function scroll(){ log.scrollTop = log.scrollHeight; }
 // Η απάντηση εμφανίζεται από την αρχή της (όχι από το τέλος). Οι ερωτήσεις και το «Ψάχνω…» πάνε στο τέλος.
@@ -260,6 +260,43 @@ async function mealsAnswer(text, raw){
   say(h, 'bot');
 }
 
+// ---- Ποιοι εθελοντές είναι στο πεδίο (για Ερυθρό Σταυρό / αστυνομία): αριθμός και ονόματα, ποτέ τηλέφωνα ----
+const FIELD_RE = /(μεταναστ|προσφυγ|στο πεδιο|επιτοπ|σημειο|δραση|δρασεις|διανομη|παρουσ|ποιοι (θα )?(ειναι|βρισκ|πανε|ερχον)|ποιος (θα )?(ειναι|βρισκ)|βρισκονται|αστυνομ|ερυθρ)/;
+async function fieldAnswer(text){
+  let M;
+  try { const r = await fetch(AI_URL + 'meals'); if (!r.ok) throw 0; M = await r.json(); }
+  catch (e) { return say('Δεν μπόρεσα να διαβάσω το πρόγραμμα αυτή τη στιγμή. Δοκιμάστε ξανά σε λίγο.', 'bot'); }
+  const today = M.today, t = E.norm(text);
+  let days = localDays(text, today);
+  if (!days.length && /τωρα|αυτη τη στιγμη|αργοτερα|σε λιγο|απογευμα|βραδυ|now/.test(t)) days = [today];
+  const asked = days.length > 0;
+  if (!asked) days = [today, addD(today, 1)];
+  days = [...new Set(days)].filter(d => d >= today).sort();
+  const onlyMis = /δραση|διανομ/.test(t) && !/φαγητ|γευμα|μεσημεριαν|βραδιν/.test(t);
+  const ms = Array.isArray(M.missions) ? M.missions : [];
+  const who = list => list.length ? esc(list.join(', ')) : 'Δεν έχει δηλώσει κανείς ακόμα.';
+  const cnt = n => n + (n === 1 ? ' άτομο' : ' άτομα');
+  let rows = '', total = 0;
+  for (const d of days) {
+    let dh = '';
+    for (const x of ms.filter(x => x.day === d).sort((a, b) => String(a.time).localeCompare(String(b.time)))) {
+      const p = x.people || []; total += p.length;
+      dh += '<div class="row"><span class="tag">' + cnt(p.length) + '</span><div><b>Έκτακτη δράση' + (x.time ? ' · ' + esc(x.time) : '') + ' · ' + esc(x.title || '') + '</b><div class="sub">' + who(p) + '</div></div></div>';
+    }
+    for (const m of onlyMis ? [] : M.meals || []) {
+      const p = ((M.names || {})[d] || {})[m.id] || []; total += p.length;
+      dh += '<div class="row"><span class="tag">' + cnt(p.length) + '</span><div><b>' + esc(m.name + ' φαγητό') + '</b><div class="sub">' + who(p) + '</div></div></div>';
+    }
+    if (dh) rows += '<p class="hl">' + esc((d === today ? 'Σήμερα, ' : d === addD(today, 1) ? 'Αύριο, ' : '') + dNice(d)) + '</p>' + dh;
+  }
+  let h;
+  if (!days.length) h = '<p class="hl">Η μέρα που ζητήσατε έχει περάσει.</p>';
+  else if (!rows) h = '<p class="hl">Δεν υπάρχει ' + (onlyMis ? 'έκτακτη δράση' : 'πρόγραμμα') + ' για ' + (days.length === 1 ? 'αυτή τη μέρα' : 'αυτές τις μέρες') + '.</p>';
+  else h = '<p class="note">Εθελοντές που έχουν δηλώσει ότι θα βρίσκονται στο πεδίο με τους μετανάστες:</p>' + rows;
+  h += '<p class="note">Όλο το πρόγραμμα: <a href="ethelontes.html">σελίδα εθελοντών</a>.</p>';
+  say(h, 'bot');
+}
+
 async function ask(text){
   text = text.trim(); if (!text || busy) return;
   say(esc(text), 'me');
@@ -267,6 +304,12 @@ async function ask(text){
   if (CTX && text.split(/\s+/).length <= 4) text = CTX + ' ' + text;
   CTX = null;
   if (/^(τι υπαρχει|ολα|λιστα|what do you have|list)/.test(E.norm(text).replace(/[;?]/g, '').trim())) return all();
+  if (FIELD_RE.test(E.norm(text)) && AI_URL) {
+    busy = true; document.getElementById('stage').classList.add('thinking');
+    const wait = say('<span class="note">Ψάχνω…</span>', 'bot');
+    try { await fieldAnswer(text); } finally { wait.remove(); busy = false; document.getElementById('stage').classList.remove('thinking'); }
+    return;
+  }
   busy = true; document.getElementById('stage').classList.add('thinking');
   const wait = AI_URL ? say('<span class="note">Ψάχνω…</span>', 'bot') : null;
   const raw = await viaAI(text);
@@ -297,7 +340,7 @@ loadStock().then(s => {
   const [y, m, d] = String(s.updated).slice(0, 10).split('-');
   const hm = String(s.updated).slice(11, 16);
   document.getElementById('upd').textContent = 'Ενημέρωση αποθέματος: ' + d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
-  say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει το krgAI. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό» ή «πότε χρειάζονται εθελοντές για φαγητό;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
+  say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει το krgAI. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό», «πότε χρειάζονται εθελοντές για φαγητό;» ή «ποιοι θα βρίσκονται αύριο στη διανομή ρούχων;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
 }).catch(() => { document.getElementById('upd').textContent = 'Δεν φορτώθηκε το απόθεμα'; say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
 }
 </script>
