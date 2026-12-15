@@ -222,7 +222,7 @@ function localMeal(text){
 async function mealsAnswer(text, raw){
   let M;
   try { const r = await fetch(AI_URL + 'meals'); if (!r.ok) throw 0; M = await r.json(); }
-  catch (e) { return say('Δεν μπόρεσα να διαβάσω το πρόγραμμα γευμάτων αυτή τη στιγμή. Δείτε το εδώ: <a href="#" target="_blank" rel="noopener">πρόγραμμα γευμάτων</a>.', 'bot'); }
+  catch (e) { return say('Δεν μπόρεσα να διαβάσω το πρόγραμμα γευμάτων αυτή τη στιγμή. Δοκιμάστε ξανά σε λίγο.', 'bot'); }
   const today = M.today;
   let days = raw && Array.isArray(raw.days) ? raw.days.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
   if (!days.length) days = localDays(text, today);
@@ -242,7 +242,7 @@ async function mealsAnswer(text, raw){
   if (!days.length) h = '<p class="hl">Η μέρα που ζητήσατε έχει περάσει.</p>';
   else if (tot) h = '<p class="hl">Δηλώσεις εθελοντών για το φαγητό' + (asked ? '' : ', επόμενες 7 μέρες') + ':</p>' + rows;
   if (wantBf || !tot) h += '<p class="note">' + esc(M.breakfast) + '</p>';
-  h += '<p class="note">Για να δηλωθείτε: <a href="' + esc(M.signup) + '" target="_blank" rel="noopener">πρόγραμμα γευμάτων</a>.</p>';
+  h += '<p class="note">Ονόματα και επικοινωνία: <a href="ethelontes.html">σελίδα εθελοντών</a>.</p>';
   say(h, 'bot');
 }
 

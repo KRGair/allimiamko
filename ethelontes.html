@@ -57,8 +57,6 @@ h2 span{color:var(--mute);font-weight:400}
     <div><span>Μάνος Πρωτοψάλτης</span><a href="tel:+306947042843">694 704 2843</a></div>
   </div>
   <div id="list"></div>
-  <p class="note" id="bf"></p>
-  <p class="note">Για να δηλωθείτε: <a href="#" target="_blank" rel="noopener">πρόγραμμα γευμάτων ↗</a></p>
 </main>
 <script>
 {
@@ -92,12 +90,11 @@ fetch(API, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(
       return '<div class="m"><span>' + esc(m.name + ' φαγητό') + '</span><span class="n">' + n + (n === 1 ? ' δήλωση' : ' δηλώσεις') + '</span>' +
         '<span class="who">' + (who.length ? esc(who.join(', ')) : n ? '' : 'Δεν έχει δηλώσει κανείς ακόμα.') + '</span></div>';
     }).join('')).join('');
-  if (M.breakfast) document.getElementById('bf').textContent = M.breakfast;
   if (M.fetched) { const [dd, tt] = M.fetched.split('T'), [y, mo, da] = dd.split('-'); document.getElementById('upd').textContent = 'Ενημέρωση: ' + da + '/' + mo + ', ' + tt; }
   else document.getElementById('upd').textContent = 'Ενημερώνεται αυτόματα';
 }).catch(() => {
   document.getElementById('upd').textContent = 'Δεν φορτώθηκε το πρόγραμμα.';
-  document.getElementById('list').innerHTML = '<p class="note">Δείτε το απευθείας στο πρόγραμμα γευμάτων παρακάτω.</p>';
+  document.getElementById('list').innerHTML = '<p class="note">Δοκιμάστε ξανά σε λίγο.</p>';
 });
 }
 </script>
