@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Άλλη μια ΜΚΟ</title>
 <meta name="claude:search" content="Σελίδα της ομάδας Άλλη μια ΜΚΟ: συνομιλία όπου κάποιος ρωτά αν υπάρχουν ρούχα και είδη πρώτης ανάγκης για συγκεκριμένο αριθμό ατόμων, ή πότε χρειάζονται εθελοντές για το φαγητό, και παίρνει σαφή απάντηση. Λιτό chat σε κρεμ φόντο με γραμματοσειρά mono, με κουμπιά-παραδείγματα. Είναι ένα απλό chatbot διαθεσιμότητας αποθήκης ειδών.">
-<meta name="description" content="Ρωτήστε αν υπάρχουν ρούχα και είδη για όσα άτομα χρειάζεστε, ή πόσοι έχουν δηλώσει για το φαγητό. Απαντά ο Mango, το AI κατοικίδιό μας.">
+<meta name="description" content="Ρωτήστε αν υπάρχουν ρούχα και είδη για όσα άτομα χρειάζεστε, ή πόσοι έχουν δηλώσει για το φαγητό. Απαντά το Mango, το AI κατοικίδιό μας.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://krgair.github.io/allimiamko/">
 <meta property="og:title" content="Άλλη μια ΜΚΟ">
-<meta property="og:description" content="Ρωτήστε αν υπάρχουν ρούχα και είδη για όσα άτομα χρειάζεστε, ή πόσοι έχουν δηλώσει για το φαγητό. Απαντά ο Mango, το AI κατοικίδιό μας.">
+<meta property="og:description" content="Ρωτήστε αν υπάρχουν ρούχα και είδη για όσα άτομα χρειάζεστε, ή πόσοι έχουν δηλώσει για το φαγητό. Απαντά το Mango, το AI κατοικίδιό μας.">
 <meta property="og:image" content="https://krgair.github.io/allimiamko/cover-2.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -69,7 +69,7 @@ h1{display:flex;align-items:center;gap:.35em}
 .home{display:inline-flex;flex:none;border-radius:4px;line-height:0}
 .home img{height:.82em;width:auto}
 .home:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-/* Μάνγκο από γραμμές πίσω από τις απαντήσεις: «ζωγραφίζεται» μία φορά, και «αναπνέει» όσο ο Mango σκέφτεται */
+/* Μάνγκο από γραμμές πίσω από τις απαντήσεις: «ζωγραφίζεται» μία φορά, και «αναπνέει» όσο το Mango σκέφτεται */
 .stage{flex:1;min-height:0;display:flex;position:relative}
 .stage::before{content:"";position:absolute;inset:4% 0;background:url(mango-lines.png?v=4) center/contain no-repeat;opacity:.75;pointer-events:none;
   -webkit-mask:linear-gradient(to bottom,#000 45%,transparent 55%) 0 100%/100% 220% no-repeat;mask:linear-gradient(to bottom,#000 45%,transparent 55%) 0 100%/100% 220% no-repeat;
@@ -378,7 +378,7 @@ loadStock().then(s => {
   UPD = d + '/' + m + '/' + y + (hm ? ', ' + hm : '');
   let S = null; try { S = JSON.parse(sessionStorage.getItem(SS) || 'null'); } catch (e) {}
   if (S && S.log) { log.innerHTML = S.log; HIST = S.hist || []; LASTQ = S.lastq || null; save(); log.lastElementChild && log.lastElementChild.scrollIntoView({ block: 'end' }); return; }
-  say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει ο Mango, το AI κατοικίδιό μας. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό», «πότε χρειάζονται εθελοντές για φαγητό;» ή «ποιοι θα βρίσκονται αύριο στη διανομή ρούχων;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
+  say('Γεια σας! Ρωτήστε ό,τι θέλετε με δικά σας λόγια και θα σας απαντήσει το Mango, το AI κατοικίδιό μας. Για παράδειγμα: «μια μαμά με δύο παιδιά 4 και 9 ετών θέλουν κάτι ζεστό», «πότε χρειάζονται εθελοντές για φαγητό;» ή «ποιοι θα βρίσκονται αύριο στη διανομή ρούχων;». Αν κάποιο είδος δεν φτάνει, θα σας προτείνω κάτι παρόμοιο.', 'bot');
 }).catch(() => { say('Κάτι πήγε στραβά στη φόρτωση. Δοκιμάστε ξανά σε λίγο.', 'bot'); });
 }
 </script>
