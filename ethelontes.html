@@ -25,7 +25,10 @@ header p{margin:6px 0 0;color:var(--mute);font-size:15px}
 main{padding:8px 20px 48px}
 .contact{border:1px solid var(--line);border-radius:4px;padding:12px 14px;margin:16px 0 8px;background:var(--soft)}
 .contact b{display:block;margin-bottom:4px}
-.contact div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.contact div{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:2px 0}
+.contact span{min-width:0}
+.contact small{color:var(--mute);font-size:13px;margin-left:.4em}
+@media(max-width:480px){.contact small{display:block;margin-left:0}}
 .contact a{color:var(--ink);font-weight:700;white-space:nowrap}
 h2{font-size:15px;margin:28px 0 4px}
 h2 span{color:var(--mute);font-weight:400}
@@ -59,7 +62,7 @@ h1{display:flex;align-items:center;gap:.35em}
     <b>Επικοινωνία</b>
     <div><span>Πέτρος Νικολάου</span><a href="tel:+306938193981">693 819 3981</a></div>
     <div><span>Μάνος Πρωτοψάλτης</span><a href="tel:+306947042843">694 704 2843</a></div>
-    <div><span>Γιώργος Αχλάτης (Ερυθρός Σταυρός)</span><a href="tel:+306978332556">697 833 2556</a></div>
+    <div><span>Γιώργος Αχλάτης <small>(Ερυθρός Σταυρός)</small></span><a href="tel:+306978332556">697 833 2556</a></div>
   </div>
   <div id="list"></div>
 </main>
