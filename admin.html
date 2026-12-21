@@ -90,6 +90,7 @@ h1{display:flex;align-items:center;gap:.35em}
   <label for="vtext">Μήνυμα</label>
   <textarea id="vtext" style="min-height:200px"></textarea>
   <div class="row"><a class="btn" id="vgroup" href="#" style="background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700">Στείλε σε ομάδα ή επαφή Viber</a><button class="ghost" id="vcopy" type="button">Αντιγραφή</button></div>
+  <p id="vnote" class="mute" hidden style="margin-top:12px">Το Viber στον υπολογιστή χωρά μόνο 100 χαρακτήρες σε έτοιμο μήνυμα, γι' αυτό θα ανοίξει με κενό πεδίο. Το πλήρες μήνυμα αντιγράφεται μόλις πατήσεις το κουμπί: κάνε επικόλληση (⌘V ή Ctrl+V) και αποστολή. Στο κινητό μπαίνει μόνο του.</p>
   <div id="msg4" role="status"></div>
   <h3 style="font-size:15px;margin:28px 0 0">Τηλέφωνα</h3>
   <p class="mute">Ένα κουμπί ανά άτομο ανοίγει τη συνομιλία του στο Viber με το μήνυμα. Τα τηλέφωνα φυλάσσονται με τον κωδικό διαχείρισης και δεν εμφανίζονται πουθενά αλλού.</p>
@@ -164,8 +165,7 @@ function parts(d){
   }
   return out;
 }
-// Χωρίς «https://»: το Viber έκοβε τον σύνδεσμο μέσα στο έτοιμο μήνυμα. Το Viber τον κάνει μόνο του σύνδεσμο.
-const VLINK = 'krgair.github.io/allimiamko/ethelontes.html';
+const VLINK = 'https://krgair.github.io/allimiamko/ethelontes.html';
 function buildMsg(d){ const t = parts(d).filter(p => VSEL.has(p.key)).map(p => p.text).join('\n'); return t ? t + '\n\n' + VLINK : ''; }
 function drawParts(){
   const P = parts(VDAY);
@@ -175,10 +175,15 @@ function drawParts(){
     drawParts(); $('vtext').value = buildMsg(VDAY); vlinks();
   }));
 }
+// Το Viber του υπολογιστή κρατά μόνο τους πρώτους 100 χαρακτήρες από έτοιμο μήνυμα που έρχεται με σύνδεσμο.
+// Εκεί, για μεγαλύτερο μήνυμα, το Viber ανοίγει χωρίς κείμενο και γίνεται επικόλληση (το μήνυμα είναι ήδη στο πρόχειρο).
+const DESK = !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+const VMAX = 100;
 function vlinks(){
-  const t = encodeURIComponent($('vtext').value.replace(/https?:\/\//g, ''));
+  const v = $('vtext').value, paste = DESK && v.length > VMAX, t = paste ? '' : encodeURIComponent(v);
   $('vgroup').href = 'viber://forward?text=' + t;
-  document.querySelectorAll('#vlist a[data-p]').forEach(a => { a.href = 'viber://chat?number=' + encodeURIComponent(a.dataset.p) + '&draft=' + t; });
+  document.querySelectorAll('#vlist a[data-p]').forEach(a => { a.href = 'viber://chat?number=' + encodeURIComponent(a.dataset.p) + (paste ? '' : '&draft=' + t); });
+  $('vnote').hidden = !paste;
 }
 function setDay(d){
   VDAY = d;
