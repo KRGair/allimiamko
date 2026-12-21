@@ -39,6 +39,17 @@ h1{display:flex;align-items:center;gap:.35em}
 .home{display:inline-flex;flex:none;border-radius:4px;line-height:0}
 .home img{height:.82em;width:auto}
 .home:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.days{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.days button{min-height:40px;padding:0 12px;font-weight:400;background:var(--bg);color:var(--ink);border-color:var(--line)}
+.days button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cl{list-style:none;padding:0;margin:14px 0 0;border-top:1px solid var(--line)}
+.cl li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);margin:0}
+.cl .who{flex:1}
+.cl .who small{display:block;color:var(--mute)}
+.cl button{min-height:40px;padding:0 12px}
+.cl .x{background:var(--bg);color:var(--mute);border-color:var(--line);font-weight:400}
+.add{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.add input{flex:1 1 180px;width:auto}
 </style>
 <link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon.ico?v=3" sizes="any">
@@ -71,6 +82,18 @@ h1{display:flex;align-items:center;gap:.35em}
   <p class="mute">Κάθε ανάγνωση κρατά τα ονόματα των εθελοντών και τις έκτακτες δράσεις ανά ημέρα. Κατέβασέ το ως αρχείο CSV για Excel ή Google Sheets.</p>
   <div class="row"><button id="hist" type="button">Λήψη αρχείου (CSV)</button></div>
   <div id="msg3" role="status"></div>
+  <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Ειδοποίηση Viber</h2>
+  <p class="mute">Το μήνυμα γράφεται μόνο του από το πρόγραμμα γευμάτων. Μπορείς να το αλλάξεις πριν το στείλεις. Το Viber ανοίγει με έτοιμο το κείμενο και πατάς εσύ «αποστολή». Αν δεν εμφανιστεί το κείμενο, έχει ήδη αντιγραφεί: κάνε επικόλληση.</p>
+  <div class="days" id="vdays"></div>
+  <label for="vtext">Μήνυμα</label>
+  <textarea id="vtext" style="min-height:200px"></textarea>
+  <div class="row"><a class="btn" id="vgroup" href="#" style="background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700">Στείλε σε ομάδα ή επαφή Viber</a><button class="ghost" id="vcopy" type="button">Αντιγραφή</button></div>
+  <div id="msg4" role="status"></div>
+  <h3 style="font-size:15px;margin:28px 0 0">Τηλέφωνα</h3>
+  <p class="mute">Ένα κουμπί ανά άτομο ανοίγει τη συνομιλία του στο Viber με το μήνυμα. Τα τηλέφωνα φυλάσσονται με τον κωδικό διαχείρισης και δεν εμφανίζονται πουθενά αλλού.</p>
+  <ul class="cl" id="vlist"></ul>
+  <div class="add"><input id="vname" placeholder="Όνομα" autocomplete="off"><input id="vphone" placeholder="69xxxxxxxx" inputmode="tel" autocomplete="off"><button id="vadd" type="button">Προσθήκη</button></div>
+  <div id="msg5" role="status"></div>
   </section>
 </main>
 <script>
@@ -89,7 +112,7 @@ async function enter(pw, keep){
     if (!r.ok && r.status !== 400) { $('msg0').textContent = j.error || ('Σφάλμα ' + r.status); try { localStorage.removeItem('mko-admin-pw'); } catch (e) {} return; }
     PW = pw;
     try { if (keep) localStorage.setItem('mko-admin-pw', pw); else localStorage.removeItem('mko-admin-pw'); } catch (e) {}
-    $('gate').hidden = true; $('app').hidden = false; showFetched();
+    $('gate').hidden = true; $('app').hidden = false; showFetched(); loadVMeals(); loadC();
   } catch (e) { $('msg0').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
 }
 const MEALS = 'https://mko.petrosnikolaou.workers.dev/meals';
@@ -120,6 +143,89 @@ $('hist').addEventListener('click', async () => {
   } catch (e) { $('msg3').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
   $('hist').disabled = false;
 });
+// ---- Ειδοποίηση Viber ----
+const CONTACTS = API.replace('/stock', '/contacts');
+let C = [], VDAY = '', VM = null;
+const fmtD = d => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+const WD = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const vol = (n, who) => n + (n === 1 ? ' εθελοντής' : ' εθελοντές') + (who.length ? ', ' + who.join(', ') : '');
+function buildMsg(d){
+  const M = VM || {}, lines = [];
+  for (const x of (M.missions || []).filter(x => x.day === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')))
+    lines.push('Έκτακτη δράση' + (x.time ? ' ' + x.time : '') + ': ' + x.title + ' ' + fmtD(d) + ' - ' + vol((x.people || []).length, x.people || []));
+  for (const m of M.meals || []) {
+    const who = ((M.names || {})[d] || {})[m.id] || [];
+    lines.push(m.name + ' φαγητό ' + fmtD(d) + ' - ' + (who.length ? vol(who.length, who) : 'κανένας εθελοντής ακόμα'));
+  }
+  return lines.join('\n');
+}
+function vlinks(){
+  const t = encodeURIComponent($('vtext').value);
+  $('vgroup').href = 'viber://forward?text=' + t;
+  document.querySelectorAll('#vlist a[data-p]').forEach(a => { a.href = 'viber://chat?number=' + encodeURIComponent(a.dataset.p) + '&draft=' + t; });
+}
+function setDay(d){
+  VDAY = d;
+  document.querySelectorAll('#vdays button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === d)));
+  $('vtext').value = buildMsg(d); vlinks();
+}
+async function loadVMeals(){
+  try {
+    VM = await (await fetch(MEALS, { cache: 'no-store' })).json();
+    const t = String(VM.today || new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Athens' }).slice(0, 10)).slice(0, 10);
+    $('vdays').innerHTML = [0, 1, 2].map(i => { const d = addDays(t, i);
+      return '<button type="button" data-d="' + d + '">' + (i === 0 ? 'Σήμερα' : i === 1 ? 'Αύριο' : WD[new Date(d + 'T12:00:00Z').getUTCDay()]) + ' ' + fmtD(d).slice(0, 5) + '</button>'; }).join('');
+    document.querySelectorAll('#vdays button').forEach(b => b.addEventListener('click', () => setDay(b.dataset.d)));
+    setDay(VDAY || t);
+  } catch (e) { $('msg4').textContent = 'Δεν διαβάστηκε το πρόγραμμα γευμάτων.'; }
+}
+const norm = p => { p = String(p).replace(/[^\d+]/g, ''); if (p.startsWith('00')) p = '+' + p.slice(2); if (/^(69|2)\d{8}$/.test(p)) p = '+30' + p; else if (/^30\d{10}$/.test(p)) p = '+' + p; return p; };
+const show = p => p.replace(/^\+30/, '').replace(/^(\d{3})(\d{3})(\d+)$/, '$1 $2 $3');
+function drawC(){
+  $('vlist').innerHTML = C.length ? C.map((c, i) => '<li><span class="who">' + esc(c.name || '—') + '<small>' + esc(show(c.phone)) + '</small></span>' +
+    '<a class="btn" style="min-height:40px;padding:0 12px" data-p="' + esc(c.phone) + '" href="#">Viber</a>' +
+    '<button class="x" type="button" data-i="' + i + '" aria-label="Αφαίρεση ' + esc(c.name || c.phone) + '">✕</button></li>').join('')
+    : '<li class="mute">Δεν υπάρχουν ακόμα τηλέφωνα.</li>';
+  $('vlist').querySelectorAll('button.x').forEach(b => b.addEventListener('click', () => {
+    const c = C[+b.dataset.i]; if (!confirm('Αφαίρεση ' + (c.name || c.phone) + ';')) return;
+    C.splice(+b.dataset.i, 1); saveC();
+  }));
+  vlinks();
+}
+async function saveC(){
+  try { localStorage.setItem('mko-contacts', JSON.stringify(C)); } catch (e) {}
+  drawC(); $('msg5').textContent = 'Αποθήκευση…';
+  try {
+    const r = await fetch(CONTACTS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW, list: C }) });
+    $('msg5').textContent = r.ok ? 'Αποθηκεύτηκε.' : 'Κρατήθηκε μόνο σε αυτή τη συσκευή (ο Worker δεν έχει ακόμα ενημερωθεί).';
+  } catch (e) { $('msg5').textContent = 'Κρατήθηκε μόνο σε αυτή τη συσκευή.'; }
+}
+async function loadC(){
+  try { C = JSON.parse(localStorage.getItem('mko-contacts') || '[]'); } catch (e) { C = []; }
+  drawC();
+  try {
+    const r = await fetch(CONTACTS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (Array.isArray(j.list)) {
+      if (!j.list.length && C.length) { saveC(); return; } // πρώτη φορά: ανεβάζει όσα είχε η συσκευή
+      C = j.list; try { localStorage.setItem('mko-contacts', JSON.stringify(C)); } catch (e) {} drawC();
+    }
+  } catch (e) {}
+}
+$('vadd').addEventListener('click', () => {
+  const name = $('vname').value.trim(), phone = norm($('vphone').value);
+  if (!/^\+\d{10,15}$/.test(phone)) { $('msg5').textContent = 'Γράψε ένα κινητό, π.χ. 6912345678.'; return; }
+  if (C.some(c => c.phone === phone)) { $('msg5').textContent = 'Αυτό το τηλέφωνο υπάρχει ήδη.'; return; }
+  C.push({ name, phone }); $('vname').value = ''; $('vphone').value = ''; saveC();
+});
+$('vphone').addEventListener('keydown', e => { if (e.key === 'Enter') $('vadd').click(); });
+$('vtext').addEventListener('input', vlinks);
+async function copyMsg(){ try { await navigator.clipboard.writeText($('vtext').value); return true; } catch (e) { return false; } }
+$('vcopy').addEventListener('click', async () => { $('msg4').textContent = (await copyMsg()) ? 'Αντιγράφηκε.' : 'Δεν αντιγράφηκε. Επίλεξε το κείμενο και αντίγραψέ το.'; });
+// Πριν ανοίξει το Viber, το μήνυμα μπαίνει και στο πρόχειρο, για την περίπτωση που δεν εμφανιστεί μόνο του.
+document.addEventListener('click', e => { const a = e.target.closest('#vgroup, #vlist a[data-p]'); if (a) { vlinks(); copyMsg(); } }, true);
 $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').checked));
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
 try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('keep0').checked = true; enter(k, true); } } catch (e) {}
