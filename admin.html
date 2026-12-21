@@ -164,7 +164,8 @@ function parts(d){
   }
   return out;
 }
-function buildMsg(d){ return parts(d).filter(p => VSEL.has(p.key)).map(p => p.text).join('\n'); }
+const VLINK = 'https://krgair.github.io/allimiamko/ethelontes.html';
+function buildMsg(d){ const t = parts(d).filter(p => VSEL.has(p.key)).map(p => p.text).join('\n'); return t ? t + '\n\n' + VLINK : ''; }
 function drawParts(){
   const P = parts(VDAY);
   $('vparts').innerHTML = P.map(p => '<button type="button" data-k="' + esc(p.key) + '" aria-pressed="' + VSEL.has(p.key) + '">' + esc(p.label) + '</button>').join('');
