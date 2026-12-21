@@ -85,6 +85,8 @@ h1{display:flex;align-items:center;gap:.35em}
   <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Ειδοποίηση Viber</h2>
   <p class="mute">Το μήνυμα γράφεται μόνο του από το πρόγραμμα γευμάτων. Μπορείς να το αλλάξεις πριν το στείλεις. Το Viber ανοίγει με έτοιμο το κείμενο και πατάς εσύ «αποστολή». Αν δεν εμφανιστεί το κείμενο, έχει ήδη αντιγραφεί: κάνε επικόλληση.</p>
   <div class="days" id="vdays"></div>
+  <p class="mute" style="margin-top:14px">Τι μπαίνει στο μήνυμα (ένα ή περισσότερα):</p>
+  <div class="days" id="vparts" style="margin-top:4px"></div>
   <label for="vtext">Μήνυμα</label>
   <textarea id="vtext" style="min-height:200px"></textarea>
   <div class="row"><a class="btn" id="vgroup" href="#" style="background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700">Στείλε σε ομάδα ή επαφή Viber</a><button class="ghost" id="vcopy" type="button">Αντιγραφή</button></div>
@@ -145,20 +147,31 @@ $('hist').addEventListener('click', async () => {
 });
 // ---- Ειδοποίηση Viber ----
 const CONTACTS = API.replace('/stock', '/contacts');
-let C = [], VDAY = '', VM = null;
+let C = [], VDAY = '', VM = null, VSEL = null;
 const fmtD = d => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
 const WD = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const vol = (n, who) => n + (n === 1 ? ' εθελοντής' : ' εθελοντές') + (who.length ? ', ' + who.join(', ') : '');
-function buildMsg(d){
-  const M = VM || {}, lines = [];
-  for (const x of (M.missions || []).filter(x => x.day === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')))
-    lines.push('Έκτακτη δράση' + (x.time ? ' ' + x.time : '') + ': ' + x.title + ' ' + fmtD(d) + ' - ' + vol((x.people || []).length, x.people || []));
+// Κάθε ξεχωριστή παρουσία της ημέρας (έκτακτες δράσεις, μεσημεριανό, βραδινό) είναι ένα κομμάτι που επιλέγεται.
+function parts(d){
+  const M = VM || {}, out = [];
+  (M.missions || []).filter(x => x.day === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')).forEach((x, i) => out.push({ key: 'x' + i,
+    label: 'Δράση' + (x.time ? ' ' + x.time : ''),
+    text: 'Έκτακτη δράση' + (x.time ? ' ' + x.time : '') + ': ' + x.title + ' ' + fmtD(d) + ' - ' + vol((x.people || []).length, x.people || []) }));
   for (const m of M.meals || []) {
     const who = ((M.names || {})[d] || {})[m.id] || [];
-    lines.push(m.name + ' φαγητό ' + fmtD(d) + ' - ' + (who.length ? vol(who.length, who) : 'κανένας εθελοντής ακόμα'));
+    out.push({ key: m.id, label: m.name, text: m.name + ' φαγητό ' + fmtD(d) + ' - ' + (who.length ? vol(who.length, who) : 'κανένας εθελοντής ακόμα') });
   }
-  return lines.join('\n');
+  return out;
+}
+function buildMsg(d){ return parts(d).filter(p => VSEL.has(p.key)).map(p => p.text).join('\n'); }
+function drawParts(){
+  const P = parts(VDAY);
+  $('vparts').innerHTML = P.map(p => '<button type="button" data-k="' + esc(p.key) + '" aria-pressed="' + VSEL.has(p.key) + '">' + esc(p.label) + '</button>').join('');
+  $('vparts').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k; if (VSEL.has(k)) VSEL.delete(k); else VSEL.add(k);
+    drawParts(); $('vtext').value = buildMsg(VDAY); vlinks();
+  }));
 }
 function vlinks(){
   const t = encodeURIComponent($('vtext').value);
@@ -168,6 +181,9 @@ function vlinks(){
 function setDay(d){
   VDAY = d;
   document.querySelectorAll('#vdays button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === d)));
+  // Συνήθως ένα μήνυμα ανά παρουσία: ξεκινά επιλεγμένο μόνο το πρώτο κομμάτι (π.χ. η δράση ή το μεσημεριανό)
+  const P = parts(d); if (!VSEL || !P.some(p => VSEL.has(p.key))) VSEL = new Set(P.length ? [P[0].key] : []);
+  drawParts();
   $('vtext').value = buildMsg(d); vlinks();
 }
 async function loadVMeals(){
