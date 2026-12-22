@@ -27,7 +27,7 @@ button.ghost,.btn{background:var(--bg);color:var(--ink);border-color:var(--line)
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible,textarea:focus-visible,input:focus-visible,.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .chk{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px}
-.chk input{width:auto;min-height:0}
+.chk input{width:auto;min-height:0;accent-color:var(--ink)}
 .scroll{overflow-x:auto;margin-top:14px;border-top:1px solid var(--line)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -50,6 +50,25 @@ h1{display:flex;align-items:center;gap:.35em}
 .cl .x{background:var(--bg);color:var(--mute);border-color:var(--line);font-weight:400}
 .add{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .add input{flex:1 1 180px;width:auto}
+.tabs{display:flex;gap:4px;margin-top:20px;border-bottom:1px solid var(--ink)}
+.tabs button{background:var(--bg);color:var(--mute);border-color:var(--line);border-bottom:0;border-radius:4px 4px 0 0;font-weight:400;min-height:44px}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+[hidden]{display:none!important}
+.grp{border:0;padding:0;margin:20px 0 0}
+.grp legend{padding:0;font-weight:700}
+.ppl{list-style:none;padding:0;margin:6px 0 0;border-top:1px solid var(--line)}
+.ppl li{margin:0;border-bottom:1px solid var(--line)}
+.ppl label{display:flex;gap:12px;align-items:center;margin:0;padding:8px 0;min-height:44px;font-weight:400;cursor:pointer}
+.ppl label.off{color:var(--mute);cursor:default}
+.ppl input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--ink)}
+.ppl .nm{flex:1;overflow-wrap:anywhere}
+.ppl .ph{color:var(--mute);font-size:14px;white-space:nowrap}
+summary{cursor:pointer;font-weight:700;padding:10px 0}
+.steps{list-style:none;padding:0;counter-reset:s}
+.steps li{counter-increment:s;margin:16px 0 0}
+.steps li::before{content:counter(s) ". ";font-weight:700}
+.steps .row{margin-top:6px}
+#smsg{margin-top:16px;font-weight:700;min-height:1.6em}
 </style>
 <link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon.ico?v=3" sizes="any">
@@ -67,6 +86,33 @@ h1{display:flex;align-items:center;gap:.35em}
     <div id="msg0" role="status"></div>
   </section>
   <section id="app" hidden>
+  <div class="tabs" role="tablist" aria-label="Καρτέλες διαχείρισης">
+    <button type="button" role="tab" id="t-main" aria-controls="p-main" aria-selected="true">Γενικά</button>
+    <button type="button" role="tab" id="t-sms" aria-controls="p-sms" aria-selected="false" tabindex="-1">SMS ημέρας</button>
+  </div>
+  <div id="p-sms" role="tabpanel" aria-labelledby="t-sms" hidden>
+  <h2 style="font-size:18px;margin:24px 0 4px">Εθελοντές σήμερα <span id="sday"></span></h2>
+  <p class="mute">Τα ονόματα και τα τηλέφωνα διαβάζονται από το πρόγραμμα γευμάτων κάθε φορά που ανοίγεις την καρτέλα. Όποιος είναι τσεκαρισμένος παίρνει το μήνυμα, μία φορά ακόμα κι αν έχει δηλωθεί σε δύο βάρδιες.</p>
+  <div id="sgroups"></div>
+  <details id="sallbox" hidden style="margin-top:20px"><summary>Όλοι οι εθελοντές (<span id="salln">0</span>)</summary>
+    <p class="mute">Τσέκαρε όποιον θέλεις να πάρει κι αυτός το μήνυμα.</p>
+    <ul class="ppl" id="sall"></ul></details>
+  <div class="row"><button class="ghost" id="sref" type="button">Ανανέωση ονομάτων</button></div>
+  <div id="smsg" role="status"></div>
+  <div id="ssend" hidden>
+  <label for="stext">Μήνυμα</label>
+  <textarea id="stext" style="min-height:140px"></textarea>
+  <p class="mute" id="slen"></p>
+  <div class="row" id="smob"><a class="btn" id="sgo" href="#" style="background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700">Μήνυμα σε όλους</a><button class="ghost" id="scopy" type="button">Αντιγραφή μηνύματος</button></div>
+  <ol class="steps" id="sdesk">
+    <li>Άνοιξε το Google Messages και πάτα «Έναρξη ομαδικής συνομιλίας».<div class="row"><a class="btn" href="https://messages.google.com/web/conversations/new" target="_blank" rel="noopener">Άνοιγμα Google Messages</a></div></li>
+    <li>Για κάθε αριθμό: αντιγραφή εδώ, εκεί ⌘V και Enter.<div class="row"><button type="button" id="snext"></button><button class="ghost" id="sfirst" type="button">Από την αρχή</button></div></li>
+    <li>Πάτα εκεί «Επόμενο», κάνε επικόλληση του μηνύματος και αποστολή.<div class="row"><button type="button" id="scopy2">Αντιγραφή μηνύματος</button></div></li>
+  </ol>
+  <div id="smsg2" role="status" style="margin-top:12px;font-weight:700;min-height:1.6em"></div>
+  </div>
+  </div>
+  <div id="p-main" role="tabpanel" aria-labelledby="t-main">
   <h2 style="font-size:18px;margin:24px 0 4px">Απόθεμα</h2>
   <p class="mute">Το απόθεμα ενημερώνεται πλέον μόνο του από το Google Sheet. Ό,τι αλλάζει εκεί, η σελίδα και το Mango το βλέπουν σε περίπου 1 λεπτό. Εδώ δεν χρειάζεται τίποτα.</p>
   <div class="row"><button class="ghost" id="cur" type="button">Τι βλέπει τώρα η σελίδα;</button><a class="btn" href="apothema.html">Δες τη σελίδα αποθέματος</a></div>
@@ -97,6 +143,7 @@ h1{display:flex;align-items:center;gap:.35em}
   <ul class="cl" id="vlist"></ul>
   <div class="add"><input id="vname" placeholder="Όνομα" autocomplete="off"><input id="vphone" placeholder="69xxxxxxxx" inputmode="tel" autocomplete="off"><button id="vadd" type="button">Προσθήκη</button></div>
   <div id="msg5" role="status"></div>
+  </div>
   </section>
 </main>
 <script>
@@ -249,6 +296,90 @@ async function copyMsg(){ try { await navigator.clipboard.writeText($('vtext').v
 $('vcopy').addEventListener('click', async () => { $('msg4').textContent = (await copyMsg()) ? 'Αντιγράφηκε.' : 'Δεν αντιγράφηκε. Επίλεξε το κείμενο και αντίγραψέ το.'; });
 // Πριν ανοίξει το Viber, το μήνυμα μπαίνει και στο πρόχειρο, για την περίπτωση που δεν εμφανιστεί μόνο του.
 document.addEventListener('click', e => { const a = e.target.closest('#vgroup, #vlist a[data-p]'); if (a) { vlinks(); copyMsg(); } }, true);
+// ---- SMS ημέρας ----
+// Τα τηλέφωνα έρχονται μόνο με τον κωδικό και μένουν στη μνήμη της σελίδας: δεν αποθηκεύονται στη συσκευή.
+const VOLS = API.replace('/stock', '/volunteers');
+let S = null, SOFF = new Set(), SON = new Set(), SGOFF = new Set(), SI = 0, STOUCHED = false;
+const mobile = p => /^\+3069\d{8}$/.test(p) || (/^\+\d{10,15}$/.test(p) && !p.startsWith('+30'));
+const okp = p => { p = norm(p || ''); return mobile(p) ? p : ''; };
+function recipients(){
+  const m = new Map(); if (!S) return [];
+  S.groups.forEach(g => { if (!SGOFF.has(g.key)) g.people.forEach(x => { const p = okp(x.phone); if (p && !SOFF.has(p) && !m.has(p)) m.set(p, x.name); }); });
+  S.all.forEach(x => { const p = okp(x.phone); if (p && SON.has(p) && !m.has(p)) m.set(p, x.name); });
+  return [...m].map(([phone, name]) => ({ phone, name }));
+}
+const person = (x, on, attr) => { const p = okp(x.phone);
+  return '<li><label' + (p ? '' : ' class="off"') + '><input type="checkbox" ' + attr + '="' + esc(p) + '"' + (p ? '' : ' disabled') + (p && on(p) ? ' checked' : '') + '><span class="nm">' + esc(x.name) + '</span><span class="ph">' +
+    (p ? esc(show(p)) : x.phone ? esc(x.phone) + ' (όχι κινητό)' : 'χωρίς τηλέφωνο') + '</span></label></li>'; };
+function drawS(){
+  $('sday').textContent = fmtD(S.today);
+  $('sgroups').innerHTML = S.groups.map(g => '<fieldset class="grp"><legend>' + esc(g.label) + (g.title ? ': ' + esc(g.title) : '') + '</legend>' + (g.people.length
+    ? '<label class="chk"><input type="checkbox" data-g="' + esc(g.key) + '"' + (SGOFF.has(g.key) ? '' : ' checked') + '> Όλη η βάρδια (' + g.people.length + ')</label><ul class="ppl">' + g.people.map(x => person(x, p => !SGOFF.has(g.key) && !SOFF.has(p), 'data-p')).join('') + '</ul>'
+    : '<p class="mute">Κανένας εθελοντής ακόμα.</p>') + '</fieldset>').join('');
+  $('sallbox').hidden = !S.all.length; $('salln').textContent = S.all.length;
+  $('sall').innerHTML = S.all.map(x => person(x, p => SON.has(p), 'data-x')).join('');
+  $('ssend').hidden = false;
+  if (!STOUCHED) $('stext').value = S.groups.filter(g => g.people.length && !SGOFF.has(g.key)).map(g => g.label + (g.title ? ': ' + g.title : '') + ' ' + fmtD(S.today) + ' - ' + g.people.map(x => x.name).join(', ')).join('\n');
+  SI = 0; drawSend();
+}
+function drawSend(){
+  const R = recipients(), t = $('stext').value, n = R.length;
+  // Τα ελληνικά στέλνονται ως UCS-2: 70 χαρακτήρες στο ένα SMS, 67 ανά κομμάτι στα μεγαλύτερα
+  const k = t.length <= 70 ? 1 : Math.ceil(t.length / 67);
+  $('slen').textContent = t.length + ' χαρακτήρες: ' + k + ' SMS ανά άτομο, ' + k * n + ' συνολικά για ' + n + (n === 1 ? ' άτομο.' : ' άτομα.');
+  const ready = n > 0 && t.trim() !== '';
+  $('sgo').textContent = n === 1 ? 'Μήνυμα σε 1 άτομο' : 'Μήνυμα σε όλους (' + n + ')';
+  $('sgo').style.opacity = ready ? '' : '.4';
+  if (ready) $('sgo').href = 'sms:' + R.map(x => x.phone).join(',') + '?body=' + encodeURIComponent(t); else $('sgo').removeAttribute('href');
+  if (SI > n) SI = 0;
+  $('snext').disabled = !n || SI >= n;
+  $('snext').textContent = !n ? 'Κανένας παραλήπτης' : SI >= n ? 'Αντιγράφηκαν όλοι' : 'Αντιγραφή ' + (SI + 1) + ' από ' + n + ': ' + R[SI].name;
+}
+async function loadS(){
+  $('sref').disabled = true; $('smsg').textContent = 'Φόρτωση…';
+  try {
+    const r = await fetch(VOLS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !Array.isArray(j.groups)) $('smsg').textContent = r.ok || r.status === 400 || r.status === 404 ? 'Ο Worker δεν έχει ακόμα ενημερωθεί για αυτή την καρτέλα.' : (j.error || 'Σφάλμα ' + r.status);
+    else { S = j; $('smsg').textContent = ''; drawS(); }
+  } catch (e) { $('smsg').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('sref').disabled = false;
+}
+$('sref').addEventListener('click', loadS);
+$('p-sms').addEventListener('change', e => {
+  const d = e.target.dataset; if (!d) return;
+  if (d.g !== undefined) {
+    const g = S.groups.find(x => x.key === d.g);
+    if (e.target.checked) { SGOFF.delete(d.g); g.people.forEach(x => SOFF.delete(okp(x.phone))); } else SGOFF.add(d.g);
+  } else if (d.p) {
+    if (e.target.checked) {
+      SOFF.delete(d.p);
+      // Επιλογή ενός ατόμου από κλειστή βάρδια: ανοίγει η βάρδια μόνο με αυτόν
+      S.groups.filter(g => SGOFF.has(g.key) && g.people.some(x => okp(x.phone) === d.p)).forEach(g => { SGOFF.delete(g.key); g.people.forEach(x => { const p = okp(x.phone); if (p && p !== d.p && !S.groups.some(h => h !== g && !SGOFF.has(h.key) && h.people.some(y => okp(y.phone) === p))) SOFF.add(p); }); });
+    } else SOFF.add(d.p);
+  } else if (d.x) { if (e.target.checked) SON.add(d.x); else SON.delete(d.x); }
+  else return;
+  const f = d.g !== undefined ? '[data-g="' + d.g + '"]' : d.p ? '[data-p="' + d.p + '"]' : '[data-x="' + d.x + '"]';
+  drawS(); const el = $('p-sms').querySelector(f); if (el) el.focus();
+});
+$('stext').addEventListener('input', () => { STOUCHED = $('stext').value.trim() !== ''; drawSend(); });
+const clip = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
+const NOCLIP = 'Δεν αντιγράφηκε. Αντίγραψέ το με το χέρι.';
+$('snext').addEventListener('click', async () => {
+  const R = recipients(), x = R[SI]; if (!x) return;
+  const ok = await clip(x.phone); if (ok) SI++;
+  drawSend(); $('smsg2').textContent = ok ? 'Αντιγράφηκε: ' + x.name + ', ' + show(x.phone) : NOCLIP;
+});
+$('sfirst').addEventListener('click', () => { SI = 0; $('smsg2').textContent = ''; drawSend(); });
+for (const id of ['scopy', 'scopy2']) $(id).addEventListener('click', async () => { $('smsg2').textContent = (await clip($('stext').value)) ? 'Αντιγράφηκε το μήνυμα.' : NOCLIP; });
+$('smob').hidden = DESK; $('sdesk').hidden = !DESK;
+const TABS = ['main', 'sms'];
+function tab(k){
+  TABS.forEach(x => { const on = x === k; $('t-' + x).setAttribute('aria-selected', String(on)); $('t-' + x).tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on; });
+  if (k === 'sms') loadS();
+}
+TABS.forEach((k, i) => { $('t-' + k).addEventListener('click', () => tab(k));
+  $('t-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const o = TABS[1 - i]; tab(o); $('t-' + o).focus(); } }); });
 $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').checked));
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
 try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('keep0').checked = true; enter(k, true); } } catch (e) {}
