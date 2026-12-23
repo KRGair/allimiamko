@@ -329,7 +329,7 @@ function smsText(){
   const lines = on.map(g => {
     const n = g.people.map(x => x.name);
     if (!SHIFT[g.key]) return g.label + (g.title ? ': ' + g.title : '') + ' ' + fmtD(S.today) + ' - ' + n.join(', ');
-    return 'Στη ' + SHIFT[g.key] + ' διανομή θα ' + (n.length === 1 ? 'είναι: ' + n[0] : 'είστε οι ' + n.slice(0, -1).join(', ') + ' και ' + n[n.length - 1]) + '. Το φαγητό θα είναι στο χώρο περίπου στις ';
+    return 'Στη ' + SHIFT[g.key] + ' διανομή φαγητού θα ' + (n.length === 1 ? 'είναι: ' + n[0] : 'είστε οι ' + n.slice(0, -1).join(', ') + ' και ' + n[n.length - 1]) + '. Το φαγητό θα είναι στο χώρο περίπου στις ';
   });
   const day = on.some(g => SHIFT[g.key]) ? WD[new Date(S.today + 'T12:00:00Z').getUTCDay()] + ' ' + S.today.slice(8, 10) + '/' + S.today.slice(5, 7) + '. ' : '';
   return day + lines.join('\n');
