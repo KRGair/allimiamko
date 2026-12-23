@@ -318,8 +318,21 @@ function drawS(){
   $('sallbox').hidden = !S.all.length; $('salln').textContent = S.all.length;
   $('sall').innerHTML = S.all.map(x => person(x, p => SON.has(p), 'data-x')).join('');
   $('ssend').hidden = false;
-  if (!STOUCHED) $('stext').value = S.groups.filter(g => g.people.length && !SGOFF.has(g.key)).map(g => g.label + (g.title ? ': ' + g.title : '') + ' ' + fmtD(S.today) + ' - ' + g.people.map(x => x.name).join(', ')).join('\n');
+  if (!STOUCHED) $('stext').value = smsText();
   drawSend();
+}
+// Έτοιμο κείμενο: η ημερομηνία μία φορά στην αρχή, μετά μία φράση ανά διανομή με κενή ώρα για συμπλήρωση
+const SHIFT = { mes: 'μεσημεριανή', vra: 'βραδινή' };
+const HOLE = /περίπου στις[ \t.]*(\n|$)/;
+function smsText(){
+  const on = S.groups.filter(g => g.people.length && !SGOFF.has(g.key));
+  const lines = on.map(g => {
+    const n = g.people.map(x => x.name);
+    if (!SHIFT[g.key]) return g.label + (g.title ? ': ' + g.title : '') + ' ' + fmtD(S.today) + ' - ' + n.join(', ');
+    return 'Στη ' + SHIFT[g.key] + ' διανομή θα ' + (n.length === 1 ? 'είναι: ' + n[0] : 'είστε οι ' + n.slice(0, -1).join(', ') + ' και ' + n[n.length - 1]) + '. Το φαγητό θα είναι στο χώρο περίπου στις ';
+  });
+  const day = on.some(g => SHIFT[g.key]) ? WD[new Date(S.today + 'T12:00:00Z').getUTCDay()] + ' ' + S.today.slice(8, 10) + '/' + S.today.slice(5, 7) + '. ' : '';
+  return day + lines.join('\n');
 }
 function drawSend(){
   const R = recipients(), t = $('stext').value, n = R.length;
@@ -330,7 +343,7 @@ function drawSend(){
   $('sgo').textContent = !n ? 'Κανένας παραλήπτης' : n === 1 ? 'Αποστολή SMS σε 1 άτομο' : 'Αποστολή SMS σε όλους (' + n + ')';
   $('sgo').disabled = SBUSY || !S.sms || !n || !t.trim() || t.length > SMAX;
   if (t.length > SMAX) $('slen').textContent += ' Το όριο είναι ' + SMAX + ' χαρακτήρες.';
-  $('sconft').textContent = 'Να σταλεί τώρα σε ' + n + (n === 1 ? ' άτομο; (' : ' άτομα; (') + k * n + ' SMS)';
+  $('sconft').textContent = 'Να σταλεί τώρα σε ' + n + (n === 1 ? ' άτομο; (' : ' άτομα; (') + k * n + ' SMS)' + (HOLE.test(t) ? ' Προσοχή: δεν έχεις γράψει την ώρα.' : '');
   // Κάθε αλλαγή στο κείμενο ή στους παραλήπτες ακυρώνει την επιβεβαίωση που περίμενε
   if (!SBUSY) { $('sconf').hidden = true; $('sask').hidden = false; }
 }
