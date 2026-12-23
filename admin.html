@@ -93,7 +93,7 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   </div>
   <div id="p-sms" role="tabpanel" aria-labelledby="t-sms" hidden>
   <h2 style="font-size:18px;margin:24px 0 4px">Εθελοντές σήμερα <span id="sday"></span></h2>
-  <p class="mute">Τα ονόματα και τα τηλέφωνα διαβάζονται από το πρόγραμμα γευμάτων κάθε φορά που ανοίγεις την καρτέλα. Όποιος είναι τσεκαρισμένος παίρνει το μήνυμα, μία φορά ακόμα κι αν έχει δηλωθεί σε δύο βάρδιες. Τα SMS φεύγουν από το κινητό σου μέσω της εφαρμογής SMS Gateway, ένα στον καθένα, και οι απαντήσεις έρχονται μόνο σε εσένα.</p>
+  <p class="mute">Τα ονόματα και τα τηλέφωνα διαβάζονται από το πρόγραμμα γευμάτων κάθε φορά που ανοίγεις την καρτέλα. Έως τις 16:00 είναι έτοιμο επιλεγμένο το μεσημεριανό και μετά το βραδινό, και αλλάζεις ό,τι θέλεις. Όποιος είναι τσεκαρισμένος παίρνει το μήνυμα, μία φορά ακόμα κι αν έχει δηλωθεί σε δύο βάρδιες. Τα SMS φεύγουν από το κινητό σου μέσω της εφαρμογής SMS Gateway, ένα στον καθένα, και οι απαντήσεις έρχονται μόνο σε εσένα.</p>
   <div id="sgroups"></div>
   <details id="sallbox" hidden style="margin-top:20px"><summary>Όλοι οι εθελοντές (<span id="salln">0</span>)</summary>
     <p class="mute">Τσέκαρε όποιον θέλεις να πάρει κι αυτός το μήνυμα.</p>
@@ -390,13 +390,22 @@ $('syes').addEventListener('click', async () => {
   } catch (e) { $('smsg2').textContent = 'Χάθηκε η σύνδεση και δεν ξέρουμε αν έφυγε. Πάτα ξανά αποστολή χωρίς να αλλάξεις τίποτα: δεν θα σταλεί δεύτερη φορά.'; }
   SBUSY = false; $('stext').disabled = $('sref').disabled = $('syes').disabled = $('sno').disabled = false; drawS();
 });
+// Προεπιλογή με ώρα Ελλάδας: πριν τις 16:00 το μεσημεριανό, από τις 16:00 το βραδινό. Οι έκτακτες δράσεις ξεκινούν ξετσεκαρισμένες.
+// Ισχύει μία φορά ανά βάρδια: μια ανανέωση δεν πειράζει ό,τι έχει επιλεγεί με το χέρι, ούτε κείμενο που έχει ήδη γραφτεί.
+let SDEF = '', SSEEN = new Set();
+function preselect(){
+  const h = +new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Athens' }) % 24;
+  const now = h < 16 ? 'mes' : 'vra', key = S.today + now;
+  if (SDEF !== key && !(SDEF && STOUCHED)) { SDEF = key; SSEEN.clear(); SGOFF.clear(); SOFF.clear(); SON.clear(); }
+  S.groups.forEach(g => { if (!SSEEN.has(g.key)) { SSEEN.add(g.key); if (SDEF !== S.today + g.key) SGOFF.add(g.key); } });
+}
 async function loadS(){
   $('sref').disabled = true; $('smsg').textContent = 'Φόρτωση…';
   try {
     const r = await fetch(VOLS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !Array.isArray(j.groups)) $('smsg').textContent = r.ok || r.status === 400 || r.status === 404 ? 'Ο Worker δεν έχει ακόμα ενημερωθεί για αυτή την καρτέλα.' : (j.error || 'Σφάλμα ' + r.status);
-    else { S = j; $('smsg').textContent = ''; drawS(); }
+    else { S = j; $('smsg').textContent = ''; preselect(); drawS(); }
   } catch (e) { $('smsg').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
   $('sref').disabled = false;
 }
