@@ -64,10 +64,11 @@ h1{display:flex;align-items:center;gap:.35em}
 .ppl .nm{flex:1;overflow-wrap:anywhere}
 .ppl .ph{color:var(--mute);font-size:14px;white-space:nowrap}
 summary{cursor:pointer;font-weight:700;padding:10px 0}
-.steps{list-style:none;padding:0;counter-reset:s}
-.steps li{counter-increment:s;margin:16px 0 0}
-.steps li::before{content:counter(s) ". ";font-weight:700}
-.steps .row{margin-top:6px}
+.res{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}
+.res li{display:flex;gap:12px;margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.res .nm{flex:1;overflow-wrap:anywhere}
+.res .st{color:var(--mute);text-align:right;overflow-wrap:anywhere}
+.res .bad{color:var(--ink);font-weight:700}
 #smsg{margin-top:16px;font-weight:700;min-height:1.6em}
 </style>
 <link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
@@ -92,7 +93,7 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   </div>
   <div id="p-sms" role="tabpanel" aria-labelledby="t-sms" hidden>
   <h2 style="font-size:18px;margin:24px 0 4px">Εθελοντές σήμερα <span id="sday"></span></h2>
-  <p class="mute">Τα ονόματα και τα τηλέφωνα διαβάζονται από το πρόγραμμα γευμάτων κάθε φορά που ανοίγεις την καρτέλα. Όποιος είναι τσεκαρισμένος παίρνει το μήνυμα, μία φορά ακόμα κι αν έχει δηλωθεί σε δύο βάρδιες.</p>
+  <p class="mute">Τα ονόματα και τα τηλέφωνα διαβάζονται από το πρόγραμμα γευμάτων κάθε φορά που ανοίγεις την καρτέλα. Όποιος είναι τσεκαρισμένος παίρνει το μήνυμα, μία φορά ακόμα κι αν έχει δηλωθεί σε δύο βάρδιες. Τα SMS φεύγουν από το κινητό σου μέσω της εφαρμογής SMS Gateway, ένα στον καθένα, και οι απαντήσεις έρχονται μόνο σε εσένα.</p>
   <div id="sgroups"></div>
   <details id="sallbox" hidden style="margin-top:20px"><summary>Όλοι οι εθελοντές (<span id="salln">0</span>)</summary>
     <p class="mute">Τσέκαρε όποιον θέλεις να πάρει κι αυτός το μήνυμα.</p>
@@ -103,13 +104,11 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   <label for="stext">Μήνυμα</label>
   <textarea id="stext" style="min-height:140px"></textarea>
   <p class="mute" id="slen"></p>
-  <div class="row" id="smob"><a class="btn" id="sgo" href="#" style="background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700">Μήνυμα σε όλους</a><button class="ghost" id="scopy" type="button">Αντιγραφή μηνύματος</button></div>
-  <ol class="steps" id="sdesk">
-    <li>Άνοιξε το Google Messages και πάτα «Έναρξη ομαδικής συνομιλίας».<div class="row"><a class="btn" href="https://messages.google.com/web/conversations/new" target="_blank" rel="noopener">Άνοιγμα Google Messages</a></div></li>
-    <li>Για κάθε αριθμό: αντιγραφή εδώ, εκεί ⌘V και Enter.<div class="row"><button type="button" id="snext"></button><button class="ghost" id="sfirst" type="button">Από την αρχή</button></div></li>
-    <li>Πάτα εκεί «Επόμενο», κάνε επικόλληση του μηνύματος και αποστολή.<div class="row"><button type="button" id="scopy2">Αντιγραφή μηνύματος</button></div></li>
-  </ol>
+  <div class="row" id="sask"><button type="button" id="sgo"></button></div>
+  <div id="sconf" hidden><p style="font-weight:700" id="sconft"></p><div class="row" style="margin-top:0"><button type="button" id="syes">Ναι, στείλε</button><button class="ghost" type="button" id="sno">Άκυρο</button></div></div>
+  <p class="mute" id="sneed" hidden>Λείπουν τα στοιχεία της εφαρμογής SMS Gateway από το Cloudflare (SMS_USER και SMS_PASS). Μέχρι να μπουν, δεν γίνεται αποστολή.</p>
   <div id="smsg2" role="status" style="margin-top:12px;font-weight:700;min-height:1.6em"></div>
+  <ul class="res" id="sres" hidden></ul>
   </div>
   </div>
   <div id="p-main" role="tabpanel" aria-labelledby="t-main">
@@ -299,7 +298,7 @@ document.addEventListener('click', e => { const a = e.target.closest('#vgroup, #
 // ---- SMS ημέρας ----
 // Τα τηλέφωνα έρχονται μόνο με τον κωδικό και μένουν στη μνήμη της σελίδας: δεν αποθηκεύονται στη συσκευή.
 const VOLS = API.replace('/stock', '/volunteers');
-let S = null, SOFF = new Set(), SON = new Set(), SGOFF = new Set(), SI = 0, STOUCHED = false;
+let S = null, SOFF = new Set(), SON = new Set(), SGOFF = new Set(), STOUCHED = false, SID = '', SKEY = '', SBUSY = false, SPOLL = 0;
 const mobile = p => /^\+3069\d{8}$/.test(p) || (/^\+\d{10,15}$/.test(p) && !p.startsWith('+30'));
 const okp = p => { p = norm(p || ''); return mobile(p) ? p : ''; };
 function recipients(){
@@ -320,21 +319,64 @@ function drawS(){
   $('sall').innerHTML = S.all.map(x => person(x, p => SON.has(p), 'data-x')).join('');
   $('ssend').hidden = false;
   if (!STOUCHED) $('stext').value = S.groups.filter(g => g.people.length && !SGOFF.has(g.key)).map(g => g.label + (g.title ? ': ' + g.title : '') + ' ' + fmtD(S.today) + ' - ' + g.people.map(x => x.name).join(', ')).join('\n');
-  SI = 0; drawSend();
+  drawSend();
 }
 function drawSend(){
   const R = recipients(), t = $('stext').value, n = R.length;
   // Τα ελληνικά στέλνονται ως UCS-2: 70 χαρακτήρες στο ένα SMS, 67 ανά κομμάτι στα μεγαλύτερα
   const k = t.length <= 70 ? 1 : Math.ceil(t.length / 67);
   $('slen').textContent = t.length + ' χαρακτήρες: ' + k + ' SMS ανά άτομο, ' + k * n + ' συνολικά για ' + n + (n === 1 ? ' άτομο.' : ' άτομα.');
-  const ready = n > 0 && t.trim() !== '';
-  $('sgo').textContent = n === 1 ? 'Μήνυμα σε 1 άτομο' : 'Μήνυμα σε όλους (' + n + ')';
-  $('sgo').style.opacity = ready ? '' : '.4';
-  if (ready) $('sgo').href = 'sms:' + R.map(x => x.phone).join(',') + '?body=' + encodeURIComponent(t); else $('sgo').removeAttribute('href');
-  if (SI > n) SI = 0;
-  $('snext').disabled = !n || SI >= n;
-  $('snext').textContent = !n ? 'Κανένας παραλήπτης' : SI >= n ? 'Αντιγράφηκαν όλοι' : 'Αντιγραφή ' + (SI + 1) + ' από ' + n + ': ' + R[SI].name;
+  $('sneed').hidden = !!S.sms;
+  $('sgo').textContent = !n ? 'Κανένας παραλήπτης' : n === 1 ? 'Αποστολή SMS σε 1 άτομο' : 'Αποστολή SMS σε όλους (' + n + ')';
+  $('sgo').disabled = SBUSY || !S.sms || !n || !t.trim() || t.length > SMAX;
+  if (t.length > SMAX) $('slen').textContent += ' Το όριο είναι ' + SMAX + ' χαρακτήρες.';
+  $('sconft').textContent = 'Να σταλεί τώρα σε ' + n + (n === 1 ? ' άτομο; (' : ' άτομα; (') + k * n + ' SMS)';
+  // Κάθε αλλαγή στο κείμενο ή στους παραλήπτες ακυρώνει την επιβεβαίωση που περίμενε
+  if (!SBUSY) { $('sconf').hidden = true; $('sask').hidden = false; }
 }
+const SMAX = 600;
+const post = (path, o) => fetch(API.replace('/stock', path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW, ...o }) });
+const STATE = { Pending: 'περιμένει το κινητό', Processed: 'στέλνεται', Sent: 'στάλθηκε', Delivered: 'παραδόθηκε', Failed: 'απέτυχε', Cancelled: 'ακυρώθηκε', Cancelling: 'ακυρώνεται' };
+function drawRes(R, st){
+  $('sres').hidden = false;
+  $('sres').innerHTML = R.map(x => { const r = st[x.phone] || { state: 'Pending' };
+    return '<li><span class="nm">' + esc(x.name) + '</span><span class="st' + (r.state === 'Failed' ? ' bad' : '') + '">' + esc((STATE[r.state] || r.state) + (r.error ? ': ' + r.error : '')) + '</span></li>'; }).join('');
+}
+async function follow(id, R){
+  const me = ++SPOLL;
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, i < 10 ? 3000 : 10000));
+    if (me !== SPOLL) return;
+    try {
+      const r = await post('/sms/status', { id, phones: R.map(x => x.phone) }); if (!r.ok) continue;
+      const j = await r.json(), st = {}; (j.recipients || []).forEach(x => { st[x.phone] = x; });
+      if (me !== SPOLL) return;
+      drawRes(R, st);
+      const v = R.map(x => (st[x.phone] || {}).state), c = k => v.filter(x => k.includes(x)).length;
+      const ok = c(['Sent', 'Delivered']), bad = c(['Failed', 'Cancelled']);
+      $('smsg2').textContent = 'Στάλθηκαν ' + ok + ' από ' + R.length + (bad ? ', απέτυχαν ' + bad : '') + '.';
+      if (c(['Delivered', 'Failed', 'Cancelled']) === R.length) return;
+    } catch (e) {}
+  }
+  if (me === SPOLL && !/^Στάλθηκαν (\d+) από \1\b/.test($('smsg2').textContent)) $('smsg2').textContent += ' Δεν ήρθε επιβεβαίωση για όλους. Κοίτα την εφαρμογή στο κινητό πριν ξαναστείλεις.';
+}
+$('sgo').addEventListener('click', () => { $('sask').hidden = true; $('sconf').hidden = false; $('syes').focus(); });
+$('sno').addEventListener('click', () => { $('sconf').hidden = true; $('sask').hidden = false; $('sgo').focus(); });
+$('syes').addEventListener('click', async () => {
+  if (SBUSY) return;
+  const R = recipients(), text = $('stext').value.trim(), key = JSON.stringify([text, R.map(x => x.phone)]);
+  // Ίδιο id αν ξαναπατηθεί μετά από διακοπή σύνδεσης: η υπηρεσία δεν δέχεται δεύτερη φορά το ίδιο id, άρα δεν φεύγει διπλό SMS
+  if (!SID || SKEY !== key) { SID = crypto.randomUUID(); SKEY = key; }
+  const id = SID; SBUSY = true; SPOLL++;
+  $('p-sms').querySelectorAll('input,textarea,#sref,#syes,#sno').forEach(e => { e.disabled = true; });
+  $('smsg2').textContent = 'Αποστολή…'; $('sres').hidden = true;
+  try {
+    const r = await post('/sms', { id, text, phones: R.map(x => x.phone) }), j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { SID = ''; $('smsg2').textContent = 'Το μήνυμα δόθηκε στο κινητό σου για ' + R.length + (R.length === 1 ? ' άτομο.' : ' άτομα.'); drawRes(R, {}); follow(id, R); }
+    else $('smsg2').textContent = 'Δεν στάλθηκε. ' + (r.status === 400 && j.error === 'empty' ? 'Ο Worker δεν έχει ακόμα ενημερωθεί.' : j.error || 'Σφάλμα ' + r.status);
+  } catch (e) { $('smsg2').textContent = 'Χάθηκε η σύνδεση και δεν ξέρουμε αν έφυγε. Πάτα ξανά αποστολή χωρίς να αλλάξεις τίποτα: δεν θα σταλεί δεύτερη φορά.'; }
+  SBUSY = false; $('stext').disabled = $('sref').disabled = $('syes').disabled = $('sno').disabled = false; drawS();
+});
 async function loadS(){
   $('sref').disabled = true; $('smsg').textContent = 'Φόρτωση…';
   try {
@@ -363,16 +405,6 @@ $('p-sms').addEventListener('change', e => {
   drawS(); const el = $('p-sms').querySelector(f); if (el) el.focus();
 });
 $('stext').addEventListener('input', () => { STOUCHED = $('stext').value.trim() !== ''; drawSend(); });
-const clip = async t => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
-const NOCLIP = 'Δεν αντιγράφηκε. Αντίγραψέ το με το χέρι.';
-$('snext').addEventListener('click', async () => {
-  const R = recipients(), x = R[SI]; if (!x) return;
-  const ok = await clip(x.phone); if (ok) SI++;
-  drawSend(); $('smsg2').textContent = ok ? 'Αντιγράφηκε: ' + x.name + ', ' + show(x.phone) : NOCLIP;
-});
-$('sfirst').addEventListener('click', () => { SI = 0; $('smsg2').textContent = ''; drawSend(); });
-for (const id of ['scopy', 'scopy2']) $(id).addEventListener('click', async () => { $('smsg2').textContent = (await clip($('stext').value)) ? 'Αντιγράφηκε το μήνυμα.' : NOCLIP; });
-$('smob').hidden = DESK; $('sdesk').hidden = !DESK;
 const TABS = ['main', 'sms'];
 function tab(k){
   TABS.forEach(x => { const on = x === k; $('t-' + x).setAttribute('aria-selected', String(on)); $('t-' + x).tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on; });
