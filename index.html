@@ -63,6 +63,7 @@ input{flex:1;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;bor
 input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #send{border:0;background:var(--ink);color:var(--bg);font:inherit;font-weight:700;border-radius:4px;padding:0 18px;min-height:48px;cursor:pointer}
 footer small{display:block;color:var(--mute);font-size:13px;margin-top:8px}
+#ps{-webkit-tap-highlight-color:transparent}
 @media(max-width:420px){.row{grid-template-columns:minmax(0,1fr)}.row>.alt{grid-column:1}}
 @media(max-width:420px){.btns{gap:6px}.btn{font-size:12px;padding:4px 7px}}
 h1{display:flex;align-items:center;gap:.35em}
@@ -97,7 +98,7 @@ h1{display:flex;align-items:center;gap:.35em}
     <input id="q" type="text" placeholder="π.χ. μπουφάν και παπούτσια για 3 άντρες" aria-label="Το αίτημά σας">
     <button id="send" type="submit">Ρώτα</button>
   </form>
-  <small>Μην γράφετε ονόματα ή άλλα προσωπικά στοιχεία.</small>
+  <small>Μην γράφετε ονόματα ή άλλα <span id="ps">προσωπικά στοιχεία</span>.</small>
 </div></footer>
 <script src="engine.js"></script>
 <script>
@@ -387,6 +388,7 @@ async function ask(text){
   } finally { if (wait) wait.remove(); save(); busy = false; document.getElementById('stage').classList.remove('thinking'); }
 }
 document.getElementById('reset').addEventListener('click', () => { try { sessionStorage.removeItem(SS); } catch (e) {} location.reload(); });
+document.getElementById('ps').addEventListener('click', () => { location.href = 'admin.html'; });
 log.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) ask(b.dataset.f); });
 form.addEventListener('submit', e => { e.preventDefault(); ask(inp.value); inp.value = ''; inp.focus(); });
 document.getElementById('chips').innerHTML = EXAMPLES.map(x => '<button type="button">' + esc(x) + '</button>').join('');
