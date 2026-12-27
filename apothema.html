@@ -25,8 +25,8 @@ header p{margin:6px 0 0;color:var(--mute);font-size:15px}
 .btn:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 main{padding:16px 20px 48px}
 input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:4px;border:1px solid var(--line);background:var(--soft);color:var(--ink);min-height:48px}
-h2{font-size:15px;margin:28px 0 4px;display:flex;justify-content:space-between;gap:12px}
-h2 span{color:var(--mute);font-weight:400}
+h2{font-size:clamp(24px,5vw,28px);line-height:1.2;margin:36px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h2 span{color:var(--mute);font-weight:400;font-size:15px;white-space:nowrap}
 .it{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:12px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
 .box{font-weight:700;white-space:nowrap}
 .q{text-align:right;white-space:nowrap}
@@ -69,7 +69,7 @@ async function load(){
   return (await fetch('stock.json', { cache: 'no-store' })).json();
 }
 function draw(){
-  const q = norm(document.getElementById('f').value.trim());
+  const q = norm(document.getElementById('f').value.trim().replace(/^#\s*/, ''));
   const shown = items.filter(it => !q || norm(it.name + ' ' + it.cat + ' ' + it.code).includes(q));
   const cats = [...new Set([...ORDER, ...shown.map(it => it.cat)])].filter(c => shown.some(it => it.cat === c));
   document.getElementById('list').innerHTML = cats.map(c => {
@@ -77,7 +77,7 @@ function draw(){
     const sum = rows.reduce((s, it) => s + (typeof it.qty === 'number' ? it.qty : 0), 0);
     return '<h2>' + esc(c) + '<span>' + sum + ' τεμ.</span></h2>' + rows.map(it => {
       const zero = typeof it.qty === 'number' && it.qty <= 0;
-      return '<div class="it' + (zero ? ' zero' : '') + '"><span class="box">[κούτα ' + esc(it.code) + ']</span><span>' + esc(it.name) + '</span><span class="q">' + esc(it.qty) + '</span></div>';
+      return '<div class="it' + (zero ? ' zero' : '') + '"><span class="box">#' + esc(it.code) + '</span><span>' + esc(it.name) + '</span><span class="q">' + esc(it.qty) + '</span></div>';
     }).join('');
   }).join('');
   document.getElementById('empty').hidden = shown.length > 0;
