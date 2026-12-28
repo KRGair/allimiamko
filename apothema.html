@@ -58,6 +58,9 @@ h1{display:flex;align-items:center;gap:.35em}
 {
 const API = 'https://mko.petrosnikolaou.workers.dev/stock';
 const ORDER = ['Αντρικά', 'Γυναικεία', 'Ενηλίκων', 'Παιδικά', 'Βρεφικά', 'Λευκά είδη'];
+// Μόνο για εμφάνιση· το όνομα στο Google Sheet μένει ίδιο, γιατί το χρησιμοποιεί και το chat.
+const LABEL = { 'Ενηλίκων': 'Ενηλίκων/Unisex' };
+const label = c => LABEL[c] || c;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ς/g, 'σ');
 let items = [];
@@ -70,12 +73,12 @@ async function load(){
 }
 function draw(){
   const q = norm(document.getElementById('f').value.trim().replace(/^#\s*/, ''));
-  const shown = items.filter(it => !q || norm(it.name + ' ' + it.cat + ' ' + it.code).includes(q));
+  const shown = items.filter(it => !q || norm(it.name + ' ' + label(it.cat) + ' ' + it.code).includes(q));
   const cats = [...new Set([...ORDER, ...shown.map(it => it.cat)])].filter(c => shown.some(it => it.cat === c));
   document.getElementById('list').innerHTML = cats.map(c => {
     const rows = shown.filter(it => it.cat === c);
     const sum = rows.reduce((s, it) => s + (typeof it.qty === 'number' ? it.qty : 0), 0);
-    return '<h2>' + esc(c) + '<span>' + sum + ' τεμ.</span></h2>' + rows.map(it => {
+    return '<h2>' + esc(label(c)) + '<span>' + sum + ' τεμ.</span></h2>' + rows.map(it => {
       const zero = typeof it.qty === 'number' && it.qty <= 0;
       return '<div class="it' + (zero ? ' zero' : '') + '"><span class="box">#' + esc(it.code) + '</span><span>' + esc(it.name) + '</span><span class="q">' + esc(it.qty) + '</span></div>';
     }).join('');
