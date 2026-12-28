@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Φωτογραφία προφίλ · Άλλη μια ΜΚΟ</title>
+<meta name="description" content="Βάλε το mango της ομάδας Άλλη μια ΜΚΟ στη φωτογραφία προφίλ σου.">
+<meta property="og:title" content="Φωτογραφία προφίλ · Άλλη μια ΜΚΟ">
+<meta property="og:image" content="https://krgair.github.io/allimiamko/cover-3.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace;overflow-x:clip}
+header,main{max-width:680px;margin:0 auto;width:100%}
+header{padding:28px 20px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
+.btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1{display:flex;align-items:center;gap:.35em}
+.home{display:inline-flex;flex:none;border-radius:4px;line-height:0}
+.home img{height:.82em;width:auto}
+.home:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+main{padding:20px 20px 48px}
+main p{margin:0 0 16px}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer}
+.big{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border:1px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:700}
+.big.alt{background:var(--bg);color:var(--ink)}
+.big:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.file{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-visible+label{outline:2px solid var(--ink);outline-offset:2px}
+canvas{display:block;max-width:100%;max-height:60vh;margin:0 auto 12px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;border-radius:4px}
+canvas:active{cursor:grabbing}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,48px);gap:6px;justify-content:center;margin:0 auto 16px}
+.pad button{border:1px solid var(--line);border-radius:4px;background:var(--soft);color:var(--ink);font-size:20px;line-height:1;padding:0;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pad button:hover{border-color:var(--ink)}
+.pad button:active{background:var(--ink);color:var(--bg)}
+.pad button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.pad [data-d="0,-1"]{grid-area:1/2}
+.pad [data-d="-1,0"]{grid-area:2/1}
+.pad [data-d="0,1"]{grid-area:2/2}
+.pad [data-d="1,0"]{grid-area:2/3}
+.hint,.mute{color:var(--mute);font-size:13px}
+.hint{text-align:center}
+.ctl{max-width:440px;margin:0 auto 20px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;align-items:center;min-height:40px}
+input[type=range]{width:100%;accent-color:var(--ink);height:32px;margin:0}
+fieldset{border:0;margin:0;padding:0}
+.opts{display:flex;gap:16px}
+.opts label{display:inline-flex;align-items:center;gap:8px;min-height:40px}
+input[type=radio]{accent-color:var(--ink);width:18px;height:18px;margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:20px}
+</style>
+<link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon.ico?v=3" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+</head>
+<body>
+<header>
+  <h1><a class="home" href="./" title="Αρχική" aria-label="Αρχική"><img src="logo.png?v=3" alt="" width="26" height="28"></a><span>Φωτογραφία προφίλ</span></h1>
+  <p>Άλλη μια ΜΚΟ · σε συνεργασία με τον Ερυθρό Σταυρό Ιεράπετρας</p>
+  <div class="meta"><a class="btn" href="./">[ ← πίσω στο chat ]</a></div>
+</header>
+<main>
+  <p>Βάλε το mango μας στη φωτογραφία προφίλ σου.</p>
+  <div id="edit" hidden>
+    <canvas id="c" tabindex="0" role="img" aria-label="Προεπισκόπηση. Με τα βελάκια μετακινείται το mango."></canvas>
+    <p class="hint">Σύρε το mango ή πάτα τα βελάκια. Ο κύκλος δείχνει πώς κόβει συνήθως το Facebook, δεν μπαίνει στην εικόνα.</p>
+    <div class="pad" role="group" aria-label="Μετακίνηση mango">
+      <button type="button" data-d="0,-1" aria-label="Πάνω">↑</button>
+      <button type="button" data-d="-1,0" aria-label="Αριστερά">←</button>
+      <button type="button" data-d="0,1" aria-label="Κάτω">↓</button>
+      <button type="button" data-d="1,0" aria-label="Δεξιά">→</button>
+    </div>
+    <div class="ctl">
+      <label class="row"><span>Μέγεθος mango</span><input id="ms" type="range" min="15" max="100" value="34"></label>
+      <fieldset class="row" aria-label="Χρώμα mango"><span>Χρώμα</span><span class="opts"><label><input type="radio" name="col" value="mango" checked>mango</label><label><input type="radio" name="col" value="white">λευκό</label></span></fieldset>
+    </div>
+    <p id="dim" class="hint"></p>
+    <div class="acts"><button type="button" class="big" id="save">Αποθήκευση</button><button type="button" class="big alt" id="share" hidden>Κοινοποίηση</button></div>
+  </div>
+  <div class="acts" id="pick"><input class="file" id="f" type="file" accept="image/*"><label class="big" for="f" id="fl">Διάλεξε φωτογραφία</label></div>
+  <p id="err" role="alert" hidden>Δεν άνοιξε η φωτογραφία. Δοκίμασε ένα αρχείο JPG ή PNG.</p>
+  <p id="err2" role="alert" hidden>Δεν δημιουργήθηκε η εικόνα, ίσως επειδή είναι πολύ μεγάλη για αυτή τη συσκευή. Δοκίμασε μια μικρότερη.</p>
+  <p class="mute">Η φωτογραφία μένει στη συσκευή σου. Δεν ανεβαίνει πουθενά.</p>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const c = $('c');
+const mask = new Image(), tint = document.createElement('canvas');
+const STOPS = [[0,'#e8343e'],[.35,'#f46e30'],[.65,'#fab030'],[.85,'#f0cd46'],[1,'#78aa46']];
+let img = null, W = 0, H = 0, type = 'image/jpeg';   // W, H: οι διαστάσεις της αρχικής φωτογραφίας
+let mx = 0, my = 0;                                  // κέντρο mango, σε pixel της αρχικής
+const ready = new Promise((ok, no) => { mask.onload = ok; mask.onerror = no; });
+mask.src = 'mango-mask.png';
+
+function paintMango(){
+  tint.width = mask.naturalWidth; tint.height = mask.naturalHeight;
+  const t = tint.getContext('2d');
+  t.drawImage(mask, 0, 0);
+  t.globalCompositeOperation = 'source-in';
+  if (document.querySelector('input[name=col]:checked').value === 'white') t.fillStyle = '#fff';
+  else { const g = t.createLinearGradient(0, 0, 0, tint.height); STOPS.forEach(s => g.addColorStop(...s)); t.fillStyle = g; }
+  t.fillRect(0, 0, tint.width, tint.height);
+}
+const side = () => Math.min(W, H);
+const mangoSize = () => { const h = side() * $('ms').value / 100; return [h * tint.width / tint.height, h]; };
+// Το mango μένει ολόκληρο μέσα στη φωτογραφία.
+function fit(){
+  const [w, h] = mangoSize();
+  mx = Math.min(W - w/2, Math.max(w/2, mx)); my = Math.min(H - h/2, Math.max(h/2, my));
+}
+// Ζωγραφίζει τη φωτογραφία με το mango σε canvas k φορές το μέγεθος της αρχικής.
+function render(cv, k){
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  const x = cv.getContext('2d'), [mw, mh] = mangoSize();
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, 0, 0, cv.width, cv.height);
+  x.save(); x.shadowColor = 'rgba(20,18,15,.45)'; x.shadowBlur = side() * k * .018;
+  x.drawImage(tint, (mx - mw/2) * k, (my - mh/2) * k, mw * k, mh * k); x.restore();
+  return x;
+}
+function show(){
+  if (!img) return;
+  fit();
+  const x = render(c, Math.min(1080 / Math.max(W, H), 6));
+  x.fillStyle = 'rgba(246,241,228,.55)'; x.beginPath(); x.rect(0, 0, c.width, c.height);
+  x.arc(c.width/2, c.height/2, Math.min(c.width, c.height)/2, 0, Math.PI * 2); x.fill('evenodd');
+}
+function move(dx, dy){ mx += dx; my += dy; show(); }
+
+$('f').addEventListener('change', async () => {
+  const file = $('f').files[0]; if (!file) return;
+  const i = new Image(), url = URL.createObjectURL(file);
+  try {
+    i.src = url; await Promise.all([i.decode(), ready]);
+    img = i; W = i.naturalWidth; H = i.naturalHeight; type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    mx = W/2 + side() * .24; my = H/2 + side() * .2;
+    $('err').hidden = $('err2').hidden = true; $('edit').hidden = false;
+    $('dim').textContent = 'Η εικόνα θα βγει ' + W + '×' + H + ', όσο και η αρχική.';
+    $('fl').textContent = 'Άλλη φωτογραφία'; $('fl').classList.add('alt');
+    paintMango(); show();
+  } catch (e) { $('err').hidden = false; }
+  URL.revokeObjectURL(url); $('f').value = '';
+});
+$('ms').addEventListener('input', show);
+document.querySelectorAll('input[name=col]').forEach(r => r.addEventListener('change', () => { if (img) { paintMango(); show(); } }));
+
+let last = null;
+c.addEventListener('pointerdown', e => { if (last) return; c.setPointerCapture(e.pointerId); last = e; });
+c.addEventListener('pointermove', e => {
+  if (!last || e.pointerId !== last.pointerId) return;
+  const k = W / c.getBoundingClientRect().width;
+  move((e.clientX - last.clientX) * k, (e.clientY - last.clientY) * k); last = e;
+});
+['pointerup', 'pointercancel'].forEach(t => c.addEventListener(t, e => { if (last && e.pointerId === last.pointerId) last = null; }));
+
+const step = d => move(d[0] * side() * .01, d[1] * side() * .01);
+c.addEventListener('keydown', e => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d) { e.preventDefault(); step(d); }
+});
+// Ένα πάτημα = ένα μικρό βήμα· κρατώντας το πατημένο συνεχίζει.
+document.querySelectorAll('.pad button').forEach(b => {
+  const d = b.dataset.d.split(',').map(Number); let t = 0;
+  const stop = () => { clearTimeout(t); t = 0; };
+  b.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    stop(); step(d);
+    const again = () => { step(d); t = setTimeout(again, 50); };
+    t = setTimeout(again, 350);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('click', e => { if (e.detail === 0) step(d); });   // πληκτρολόγιο
+});
+
+const name = () => 'profil-mango.' + (type === 'image/png' ? 'png' : 'jpg');
+async function result(){
+  $('err2').hidden = true;
+  const out = document.createElement('canvas');
+  try {
+    render(out, 1);
+    const b = await new Promise(ok => out.toBlob(ok, type, .95));
+    if (b) return b;
+  } catch (e) {}
+  $('err2').hidden = false; return null;
+}
+$('save').addEventListener('click', async () => {
+  const b = await result(); if (!b) return;
+  const a = document.createElement('a'), u = URL.createObjectURL(b);
+  a.href = u; a.download = name(); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+});
+try { $('share').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] })); } catch (e) {}
+$('share').addEventListener('click', async () => {
+  const b = await result(); if (!b) return;
+  try { await navigator.share({ files: [new File([b], name(), { type })] }); } catch (e) {}
+});
+}
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c04cd745d2194222ab9ef8bcd0b070b9"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
