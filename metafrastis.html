@@ -58,7 +58,7 @@ button:disabled{opacity:.45;cursor:default}
   <div id="intro">
     <p class="note">Πάτα το κουμπί σου και μίλα. Μόλις σταματήσεις, ακούγεται η μετάφραση. Ο συνομιλητής σου πατά το δικό του.</p>
     <p class="note" lang="ar">اضغط على زرّك وتكلّم. عندما تتوقّف ستسمع الترجمة.</p>
-    <p class="note">Τη μετάφραση την κάνει AI και μπορεί να κάνει λάθος. Ο ήχος στέλνεται στο Gemini της Google. Μη λέτε ονόματα, τηλέφωνα ή αριθμούς εγγράφων.</p>
+    <p class="note">Τη μετάφραση την κάνει AI και μπορεί να κάνει λάθος. Ο ήχος στέλνεται στο Gemini της Google, που μπορεί να τον χρησιμοποιήσει για να βελτιώσει τις υπηρεσίες της. Μη λέτε ονόματα, τηλέφωνα ή αριθμούς εγγράφων.</p>
   </div>
 </main>
 <footer>
@@ -72,187 +72,297 @@ button:disabled{opacity:.45;cursor:default}
 </footer>
 <script>
 {
-const API = 'https://mko.petrosnikolaou.workers.dev/translate';
+const API = 'https://mko.petrosnikolaou.workers.dev/';
+const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const $ = id => document.getElementById(id);
 const IDLE = { el: 'πάτα και μίλα', ar: 'اضغط وتكلّم' }, BUSY = { el: 'σε ακούω…', ar: 'أستمع إليك…' };
-const MAX = 45000;      // μέγιστη διάρκεια μιας φράσης
-const SILENCE = 1300;   // τόση σιωπή μετά την ομιλία = τέλος φράσης
-let turns = [], live = false, rec = null, ctx = null, busy = false, run = 0, lock = null, voices = [];
+const RATE = 16000;     // ήχος προς το Gemini: 16 kHz, κομμάτια των 100 ms
+const MAX = 40000;      // μέγιστη διάρκεια μιας φράσης
+const SILENCE = 1100;   // τόση σιωπή μετά την ομιλία = τέλος φράσης
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const other = l => l === 'el' ? 'ar' : 'el';
+let turns = [], mode = null, run = 0, ctx = null, mic = null, finish = null, lock = null, voices = [];
 
 const status = t => { $('st').textContent = t; };
-const ui = lang => {
+function ui(listening) {
   for (const k of ['el', 'ar']) {
-    const on = lang === k;
+    const on = mode === k && listening;
     $(k).classList.toggle('on', on);
     $(k).lastElementChild.textContent = on ? BUSY[k] : IDLE[k];
-    $(k).disabled = live || (busy && !on);
+    $(k).disabled = !!mode && !on;
   }
+  const live = mode === 'auto';
   $('live').classList.toggle('on', live);
   $('live').setAttribute('aria-pressed', live);
-  $('live').disabled = busy && !live;
+  $('live').disabled = !!mode && !live;
   $('live').textContent = live ? '[ τέλος συνομιλίας ]' : '[ συνεχόμενη συνομιλία ]';
-  if (!lang) $('lvl').style.transform = 'scaleX(0)';
+  if (!listening) $('lvl').style.transform = 'scaleX(0)';
+}
+
+// ---- Μικρόφωνο: κομμάτια PCM 16 bit, 16 kHz ----
+const WORKLET = `registerProcessor('pcm', class extends AudioWorkletProcessor {
+  constructor() { super(); this.r = sampleRate / ${RATE}; this.out = new Int16Array(${RATE / 10}); this.n = 0; this.pos = 0; this.sum = 0; this.c = 0; }
+  process(inp) {
+    const x = inp[0][0]; if (!x) return true;
+    for (const v of x) {
+      this.sum += v; this.c++; this.pos++;
+      if (this.pos >= this.r) {
+        this.pos -= this.r;
+        this.out[this.n++] = Math.max(-1, Math.min(1, this.sum / this.c)) * 32767; this.sum = this.c = 0;
+        if (this.n === this.out.length) { this.port.postMessage(this.out.slice()); this.n = 0; }
+      }
+    }
+    return true;
+  }
+});`;
+let workletReady = null;
+async function openMic(onChunk) {
+  // Χωρίς echoCancellation: το μικρόφωνο αγνοείται όσο μιλά το κινητό, και έτσι ο ήχος μένει δυνατός στο Android
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  try {
+    workletReady = workletReady || ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+    await workletReady;
+    const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, 'pcm', { numberOfOutputs: 1 });
+    node.port.onmessage = e => onChunk(e.data);
+    src.connect(node); node.connect(ctx.destination); // ο κόμβος βγάζει σιωπή· χωρίς σύνδεση κάποιοι browser δεν τον τρέχουν
+    return { stop() { node.port.onmessage = null; src.disconnect(); node.disconnect(); stream.getTracks().forEach(t => t.stop()); } };
+  } catch (e) { stream.getTracks().forEach(t => t.stop()); workletReady = null; throw e; }
+}
+const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+const pcm64 = pcm => b64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+const ZERO = pcm64(new Int16Array(RATE / 10));
+function wav64(chunks) {
+  const n = chunks.reduce((s, c) => s + c.length, 0), d = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, RATE, true); d.setUint32(28, RATE * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, n * 2, true);
+  let o = 44; for (const c of chunks) for (const v of c) { d.setInt16(o, v, true); o += 2; }
+  return b64(new Uint8Array(d.buffer));
+}
+
+// ---- Ζωντανή μετάφραση: μία σύνδεση για κάθε γλώσσα-στόχο, μένει ανοιχτή ανάμεσα στις φράσεις ----
+const socks = {};
+let liveOff = 0, onLive = () => {}, idle = 0;
+const isOpen = k => socks[k]?.ready && socks[k].ws.readyState === 1;
+const post = async (path, body, ms) => {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: c.signal });
+    return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+  } finally { clearTimeout(t); }
+};
+function connect(k, { token, setup }) {
+  return new Promise((ok, no) => {
+    const ws = new WebSocket(WS + encodeURIComponent(token).replace('%2F', '/')), s = { ws, ready: false };
+    socks[k] = s; ws.binaryType = 'arraybuffer';
+    const t = setTimeout(() => ws.close(), 7000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup }));
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data)); } catch { return; }
+      if (m.setupComplete) { clearTimeout(t); s.ready = true; ok(); }
+      if (m.serverContent && socks[k] === s) onLive(k, m.serverContent);
+    };
+    ws.onclose = () => { clearTimeout(t); if (socks[k] === s) delete socks[k]; no(new Error('closed')); };
+  });
+}
+let opening = null;
+async function ensureLive(to) {
+  if (opening) await opening.catch(() => {});
+  const need = to.filter(k => !isOpen(k));
+  if (!need.length) return;
+  if (Date.now() < liveOff) throw new Error('off');
+  opening = (async () => {
+    const r = await post('live', { to: need }, 7000);
+    if (!r.ok || need.some(k => !r.j[k])) throw new Error('live');
+    await Promise.all(need.map(k => connect(k, r.j[k])));
+  })();
+  try { await opening; }
+  catch (e) { liveOff = Date.now() + 180000; closeLive(); throw e; } // για 3 λεπτά κατευθείαν ο εφεδρικός τρόπος
+  finally { opening = null; }
+}
+function closeLive() { for (const k of Object.keys(socks)) { const { ws } = socks[k]; delete socks[k]; ws.close(); } }
+const send = (k, data) => { if (isOpen(k)) socks[k].ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=' + RATE } } })); };
+
+// ---- Ήχος της μετάφρασης (24 kHz) ----
+const player = {
+  at: 0, nodes: new Set(),
+  play(data) {
+    const s = atob(data), n = s.length >> 1; if (n < 3) return;
+    const b = ctx.createBuffer(1, n, 24000), ch = b.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = ((s.charCodeAt(2 * i) | s.charCodeAt(2 * i + 1) << 8) << 16 >> 16) / 32768;
+    const src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination);
+    this.at = Math.max(this.at, ctx.currentTime + .08); src.start(this.at); this.at += b.duration;
+    this.nodes.add(src); src.onended = () => this.nodes.delete(src);
+  },
+  left() { return Math.max(0, this.at - ctx.currentTime) * 1000; },
+  stop() { for (const n of this.nodes) try { n.stop(); } catch {} this.nodes.clear(); this.at = 0; }
 };
 
-// ---- Φωνή (του κινητού) ----
-const loadVoices = () => { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; };
-loadVoices();
-if (window.speechSynthesis) speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+// ---- Φωνή του κινητού, για τον εφεδρικό τρόπο και για επανάληψη μιας φράσης ----
+const synth = window.speechSynthesis;
+const loadVoices = () => { voices = synth ? synth.getVoices() : []; };
+loadVoices(); synth?.addEventListener?.('voiceschanged', loadVoices);
 function speak(text, lang) {
   return new Promise(done => {
-    if (!window.speechSynthesis) return done(false);
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const v = voices.find(v => v.lang.toLowerCase().startsWith(lang));
+    if (!synth) return done(false);
+    synth.cancel(); loadVoices();
+    const u = new SpeechSynthesisUtterance(text), v = voices.find(v => v.lang.toLowerCase().startsWith(lang));
+    if (voices.length && !v) return done(false);
     u.lang = v ? v.lang.replace('_', '-') : lang === 'el' ? 'el-GR' : 'ar-SA';
     if (v) u.voice = v;
     u.rate = .95;
-    let end = ok => { end = () => {}; clearTimeout(t); window.__u = null; done(ok); };
-    // κάποια κινητά δεν στέλνουν ποτέ «τέλος»· δεν μένουμε κολλημένοι
-    const t = setTimeout(() => end(true), 5000 + text.length * 140);
-    u.onend = () => end(true);
-    u.onerror = e => end(e.error === 'interrupted' || e.error === 'canceled');
-    window.__u = u; // αλλιώς το Chrome μπορεί να το πετάξει πριν τελειώσει
-    speechSynthesis.speak(u);
-    if (voices.length && !v) end(false);
+    const t = setTimeout(() => done(true), 5000 + text.length * 140); // κάποια κινητά δεν στέλνουν ποτέ «τέλος»
+    u.onend = () => { clearTimeout(t); done(true); };
+    u.onerror = e => { clearTimeout(t); done(e.error === 'interrupted' || e.error === 'canceled'); };
+    window.__u = u; synth.speak(u); // αναφορά, αλλιώς το Chrome μπορεί να το πετάξει πριν τελειώσει
   });
 }
-const noVoice = lang => status('Το κινητό δεν έχει ' + (lang === 'ar' ? 'αραβική' : 'ελληνική') + ' φωνή. Δείξε το κείμενο ή βάλ\' την από τις Ρυθμίσεις, «Μετατροπή κειμένου σε ομιλία».');
+const NOVOICE = 'Το κινητό δεν έχει φωνή για αυτή τη γλώσσα. Δείξε το κείμενο στην οθόνη.';
 
-// ---- Μικρόφωνο: γράφει μία φράση και σταματά μόνο του στη σιωπή ----
-async function record(id) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const close = () => stream.getTracks().forEach(t => t.stop());
-  if (id !== run) { close(); return null; }
-  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-  const mr = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 32000 });
-  const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(), buf = new Float32Array(1024);
-  an.fftSize = 1024; src.connect(an);
-  const chunks = [];
-  return new Promise(done => {
-    const t0 = performance.now();
-    let floor = .01, loud = 0, last = 0, keep = true;
-    const tick = setInterval(() => {
-      an.getFloatTimeDomainData(buf);
-      let s = 0; for (const x of buf) s += x * x;
-      const v = Math.sqrt(s / buf.length), now = performance.now();
-      const on = v > Math.max(.012, floor * 2.5);
-      floor += (v - floor) * (v < floor ? .2 : .004);
-      if (on) { loud++; last = now; }
-      $('lvl').style.transform = 'scaleX(' + Math.min(1, v * 8) + ')';
-      const spoke = loud >= 4;
-      if (spoke && now - last > SILENCE) return rec?.stop();
-      if (!spoke && now - t0 > (live ? 15000 : 8000)) { keep = false; return rec?.stop(); }
-      if (now - t0 > MAX) rec?.stop();
-    }, 50);
-    const finish = () => { clearInterval(tick); src.disconnect(); close(); };
-    mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    mr.onerror = () => { rec = null; finish(); done(null); };
-    mr.onstop = () => { rec = null; finish(); done(keep && chunks.length ? new Blob(chunks, { type: mr.mimeType || type }) : null); };
-    rec = { stop(drop) { if (drop) keep = false; if (mr.state !== 'inactive') mr.stop(); } };
-    mr.start();
-  });
-}
-
-const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
-async function translate(blob, from) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
-  try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
-      body: JSON.stringify({ audio: await b64(blob), mime: blob.type.split(';')[0], from,
-        history: turns.slice(-4).map(({ lang, heard, translation }) => ({ lang, heard, translation })) }) });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok && 'translation' in j) return j;
-    throw new Error(r.status === 429 || j.status === 429 ? 'Πολλές μεταφράσεις μαζί. Περίμενε ένα λεπτό και ξαναδοκίμασε.'
-      : j.error === 'empty' ? 'Ο μεταφραστής δεν έχει ενεργοποιηθεί ακόμα στο Cloudflare.'
-      : 'Δεν έγινε η μετάφραση. Ξαναδοκίμασε.');
-  } catch (e) {
-    throw e.name === 'AbortError' || e instanceof TypeError ? new Error('Δεν υπάρχει σύνδεση. Ξαναδοκίμασε.') : e;
-  } finally { clearTimeout(t); }
-}
-
-function show(x) {
-  const out = x.lang === 'el' ? 'ar' : 'el';
+// ---- Κάρτες συνομιλίας ----
+function card(to) {
   const b = document.createElement('button'), s = document.createElement('small'), big = document.createElement('b');
-  b.className = 't'; b.title = 'Άκουσέ το ξανά';
-  if (x.lang !== 'other') s.lang = x.lang;
-  s.dir = 'auto'; s.textContent = x.heard;
-  big.lang = out; big.textContent = x.translation;
-  b.append(s, big);
-  b.onclick = async () => { if (!busy && !await speak(x.translation, out)) noVoice(out); };
-  $('intro').hidden = true; $('clr').hidden = false;
-  $('log').append(b); b.scrollIntoView({ block: 'end' });
+  b.className = 't'; b.title = 'Άκουσέ το ξανά'; s.dir = 'auto'; big.lang = to; b.append(s, big);
+  const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); } };
+  b.onclick = async () => {
+    if (mode) return;
+    unlock(); player.stop();
+    if (c.audio.length) return c.audio.forEach(a => player.play(a));
+    if (!await speak(big.textContent, to)) status(NOVOICE);
+  };
+  $('intro').hidden = true; $('clr').hidden = false; $('log').append(b);
+  return c;
 }
 
-// Μία φράση: άκου, μετάφρασε, πες το. Το μικρόφωνο κλείνει πριν μιλήσει το κινητό, για να ακούγεται δυνατά.
-async function turn(from, id) {
-  ui(from); status(from === 'auto' ? 'Ακούω και τις δύο γλώσσες…' : from === 'ar' ? 'أستمع إليك…' : 'Σε ακούω… Πάτα ξανά όταν τελειώσεις.');
-  const blob = await record(id);
-  if (id !== run) return;
-  ui();
-  if (!blob) { if (from !== 'auto') status('Δεν άκουσα κάτι. Ξαναπάτα και μίλα πιο κοντά στο κινητό.'); return; }
+// ---- Μία φράση: άκου, μετάφρασε, πες το ----
+async function phrase(id, to) {
+  let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, sent = false, lastMsg = 0, got = false;
+  const t0 = performance.now(), parts = {};
+  const alive = () => id === run;
+  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], card: null };
+  onLive = (k, sc) => {
+    if (!alive() || !to.includes(k)) return;
+    const p = part(k);
+    if (sc.inputTranscription?.text) p.heard += sc.inputTranscription.text;
+    if (sc.outputTranscription?.text) p.text += sc.outputTranscription.text;
+    for (const x of sc.modelTurn?.parts || []) if (x.inlineData?.data) { p.audio.push(x.inlineData.data); if (phase === 'out') player.play(x.inlineData.data); }
+    if (sc.outputTranscription?.text || sc.modelTurn) { got = true; lastMsg = performance.now(); }
+    if (p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
+  };
+  let err = null;
+  const liveUp = ensureLive(to).catch(e => { err = e; });
+  let end;
+  const heardAll = new Promise(r => { end = r; });
+  finish = () => end(loud >= 2);
+  const onChunk = pcm => {
+    let s = 0; for (const v of pcm) s += v * v;
+    const v = Math.sqrt(s / pcm.length) / 32768, now = performance.now();
+    if (phase !== 'listen') { for (const k of to) send(k, ZERO); return; } // σιωπή, για να ολοκληρώσει τη μετάφραση
+    const on = v > Math.max(.012, floor * 2.5);
+    floor += (v - floor) * (v < floor ? .3 : .01);
+    $('lvl').style.transform = 'scaleX(' + Math.min(1, v * 8) + ')';
+    if (on) { loud++; last = now; }
+    if (!loud) { pre.push(pcm); if (pre.length > 4) pre.shift(); }
+    else { if (pre.length) { chunks.push(...pre); backlog.push(...pre); pre = []; } chunks.push(pcm); backlog.push(pcm); }
+    if (to.every(isOpen)) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = sent || backlog.length > 0; backlog = []; }
+    if (loud === 1 && now - last > 1500) { loud = 0; } // ένας μεμονωμένος κρότος
+    if (loud >= 2 && now - last > SILENCE) end(true);
+    else if (loud < 2 && now - t0 > 8000 && mode !== 'auto') end(false);
+    else if (chunks.length * 100 > MAX) end(true);
+  };
+  if (!mic) { const m = await openMic(c => mic?.on(c)); if (!alive()) { m.stop(); return; } mic = m; }
+  mic.on = onChunk;
+  ui(true); status(mode === 'auto' ? 'Ακούω ελληνικά και αραβικά…' : mode === 'ar' ? 'أستمع إليك…' : 'Σε ακούω… Πάτα ξανά όταν τελειώσεις.');
+  const spoke = await heardAll;
+  if (!alive()) return;
+  finish = null; phase = 'out'; ui(false);
+  if (!spoke) { status('Δεν άκουσα κάτι. Ξαναπάτα και μίλα πιο κοντά στο κινητό.'); return; }
   status('Μεταφράζω… · …جارٍ الترجمة');
-  const x = await translate(blob, from);
-  if (id !== run) return;
-  if (x.lang === 'none' || !x.translation) { if (from !== 'auto') status('Δεν κατάλαβα τι ειπώθηκε. Ξαναδοκίμασε.'); return; }
-  turns.push(x); show(x);
-  const out = x.lang === 'el' ? 'ar' : 'el';
-  status('Μιλάω…');
-  const ok = await speak(x.translation, out);
-  if (id !== run) return;
-  if (ok) status(''); else { noVoice(out); if (live) await new Promise(r => setTimeout(r, 3000)); }
+  for (const k of to) for (const a of parts[k]?.audio || []) player.play(a); // ό,τι ήρθε όσο μιλούσε
+
+  await liveUp; if (!alive()) return;
+  if (!err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
+  const t1 = performance.now();
+  // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
+  while (alive() && sent && (got ? performance.now() - lastMsg < 1200 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 6000)) {
+    if (got && player.left() > 0) status('Μιλάω…');
+    await wait(50);
+  }
+  if (!alive()) return;
+  const done = to.filter(k => parts[k]?.card);
+  if (done.length) {
+    for (const k of done) turns.push({ lang: other(k), heard: parts[k].heard.trim(), translation: parts[k].text.trim() });
+    for (const k of done) if (!parts[k].audio.length && !await speak(parts[k].text, k)) { status(NOVOICE); await wait(mode === 'auto' ? 3000 : 0); return; }
+    status(''); return;
+  }
+  if (got) { status(''); return; }
+  await backup(chunks, alive);
 }
 
-function problem(e) {
-  status(e.name === 'NotAllowedError' ? 'Δεν έχω άδεια για το μικρόφωνο. Πάτα το εικονίδιο δίπλα στη διεύθυνση και επίτρεψέ το.'
-    : e.name === 'NotFoundError' ? 'Δεν βρέθηκε μικρόφωνο.' : e.message || 'Κάτι πήγε στραβά. Ξαναδοκίμασε.');
+// ---- Εφεδρικός τρόπος: όλη η φράση μαζί στο gemini-3.5-flash-lite, με τη φωνή του κινητού ----
+async function backup(chunks, alive) {
+  let r;
+  try { r = await post('translate', { audio: wav64(chunks), mime: 'audio/wav', from: mode, history: turns.slice(-4) }, 30000); }
+  catch { throw new Error('Δεν υπάρχει σύνδεση. Ξαναδοκίμασε.'); }
+  if (!alive()) return;
+  const x = r.j;
+  if (!r.ok || !('translation' in x)) throw new Error(r.status === 429 || x.status === 429 ? 'Τελείωσε το δωρεάν όριο για τώρα. Ξαναδοκίμασε σε λίγο.'
+    : x.error === 'empty' ? 'Ο μεταφραστής δεν έχει ενεργοποιηθεί ακόμα στο Cloudflare.' : 'Δεν έγινε η μετάφραση. Ξαναδοκίμασε.');
+  if (x.lang === 'none' || !x.translation) { status(mode === 'auto' ? '' : 'Δεν κατάλαβα τι ειπώθηκε. Ξαναδοκίμασε.'); return; }
+  const to = x.lang === 'el' ? 'ar' : 'el';
+  card(to).set(x.heard, x.translation);
+  turns.push({ lang: x.lang, heard: x.heard, translation: x.translation });
+  status('Μιλάω…');
+  const ok = await speak(x.translation, to);
+  if (!alive()) return;
+  status(ok ? '' : NOVOICE);
+  if (!ok && mode === 'auto') await wait(3000);
 }
+
+const message = e => e.name === 'NotAllowedError' ? 'Δεν έχω άδεια για το μικρόφωνο. Πάτα το εικονίδιο δίπλα στη διεύθυνση και επίτρεψέ το.'
+  : e.name === 'NotFoundError' ? 'Δεν βρέθηκε μικρόφωνο.' : /[α-ω]/.test(e.message) ? e.message : 'Κάτι πήγε στραβά. Ξαναδοκίμασε.';
 function unlock() { // χρειάζεται άγγιγμα, αλλιώς το iPhone δεν αφήνει ήχο
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
-  if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+  if (synth && !unlock.done) { unlock.done = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
 }
-async function one(lang) {
-  if (rec) return rec.stop();
-  if (busy) return;
-  unlock(); busy = true; const id = ++run;
-  try { await turn(lang, id); } catch (e) { if (id === run) problem(e); }
-  if (id === run) { busy = false; ui(); }
-}
-async function stopLive() {
-  live = false; busy = false; run++;
-  rec?.stop(true); window.speechSynthesis?.cancel();
+function stop() {
+  run++; mode = null; finish = null;
+  mic?.stop(); mic = null; player.stop(); synth?.cancel();
   lock?.release?.().catch(() => {}); lock = null;
-  ui();
+  clearTimeout(idle); idle = setTimeout(closeLive, 90000); // έτοιμο για την επόμενη φράση, αλλά όχι ανοιχτό για πάντα
+  ui(false);
 }
-async function startLive() {
-  unlock(); live = busy = true; const id = ++run; ui();
-  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
-  if (id !== run) return lock?.release?.();
+async function start(m) {
+  unlock(); player.stop(); synth?.cancel(); clearTimeout(idle);
+  mode = m; const id = ++run; ui(false); status('Ένα λεπτό…');
+  const to = m === 'auto' ? ['ar', 'el'] : [other(m)];
+  if (m === 'auto') navigator.wakeLock?.request('screen').then(l => { if (id === run) lock = l; else l.release(); }).catch(() => {});
   let fails = 0;
-  while (id === run) {
-    try { await turn('auto', id); fails = 0; }
+  do {
+    try { await phrase(id, to); fails = 0; }
     catch (e) {
       if (id !== run) return;
-      problem(e);
-      if (e.name === 'NotAllowedError' || e.name === 'NotFoundError' || ++fails >= 3) { const m = $('st').textContent; await stopLive(); return status(m); }
-      await new Promise(r => setTimeout(r, 3000));
+      status(message(e));
+      if (m !== 'auto' || ['NotAllowedError', 'NotFoundError'].includes(e.name) || ++fails >= 3) break;
+      await wait(3000);
     }
-  }
+  } while (m === 'auto' && id === run);
+  if (id === run) stop();
 }
 
-$('el').onclick = () => one('el');
-$('ar').onclick = () => one('ar');
-$('live').onclick = () => { if (live) { stopLive(); status(''); } else startLive(); };
-$('clr').onclick = () => { turns = []; document.querySelectorAll('.t').forEach(b => b.remove()); $('intro').hidden = false; $('clr').hidden = true; if (!busy) status(''); };
-// Αν κλείσει η οθόνη ή αλλάξει εφαρμογή, δεν μένει ανοιχτό μικρόφωνο
-document.addEventListener('visibilitychange', () => { if (document.hidden && (live || rec)) { stopLive(); status('Σταμάτησε γιατί έκλεισε η οθόνη ή άλλαξες εφαρμογή.'); } });
+$('el').onclick = () => mode ? finish?.() : start('el');
+$('ar').onclick = () => mode ? finish?.() : start('ar');
+$('live').onclick = () => { if (mode) { stop(); status(''); } else start('auto'); };
+$('clr').onclick = () => { turns = []; document.querySelectorAll('.t').forEach(b => b.remove()); $('intro').hidden = false; $('clr').hidden = true; player.stop(); if (!mode) status(''); };
+// Αν κλείσει η οθόνη ή αλλάξει εφαρμογή, δεν μένει ανοιχτό μικρόφωνο ή σύνδεση
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode) { stop(); status('Σταμάτησε γιατί έκλεισε η οθόνη ή άλλαξες εφαρμογή.'); } closeLive(); } });
 
 let ask = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('inst').hidden = false; });
 $('inst').onclick = async () => { ask.prompt(); await ask.userChoice; $('inst').hidden = true; };
 
-if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
   status('Ο browser δεν δίνει μικρόφωνο εδώ. Άνοιξε τη σελίδα στον Chrome ή στο Safari.');
   for (const k of ['el', 'ar', 'live']) $(k).disabled = true;
 }
