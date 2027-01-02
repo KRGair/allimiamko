@@ -51,7 +51,7 @@ h1{display:flex;align-items:center;gap:.35em}
 .add{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .add input{flex:1 1 180px;width:auto}
 .tabs{display:flex;gap:4px;margin-top:20px;border-bottom:1px solid var(--ink)}
-.tabs button{background:var(--bg);color:var(--mute);border-color:var(--line);border-bottom:0;border-radius:4px 4px 0 0;font-weight:400;min-height:44px}
+.tabs button{padding:0 10px;font-size:14px;background:var(--bg);color:var(--mute);border-color:var(--line);border-bottom:0;border-radius:4px 4px 0 0;font-weight:400;min-height:44px}
 .tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 [hidden]{display:none!important}
 .grp{border:0;padding:0;margin:20px 0 0}
@@ -69,6 +69,14 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
 .res .nm{flex:1;overflow-wrap:anywhere}
 .res .st{color:var(--mute);text-align:right;overflow-wrap:anywhere}
 .res .bad{color:var(--ink);font-weight:700}
+#trlist details{border-top:1px solid var(--line)}
+#trlist details:last-child{border-bottom:1px solid var(--line)}
+#trlist summary small{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.say{margin:0 0 10px;padding:10px 12px;background:var(--soft);border-radius:4px;overflow-wrap:anywhere}
+.say p{margin:0}
+.say .mute{font-size:13px}
+.say .tr{font-weight:700}
+.say p[dir=auto]{unicode-bidi:plaintext}
 #smsg{margin-top:16px;font-weight:700;min-height:1.6em}
 </style>
 <link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
@@ -90,6 +98,7 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   <div class="tabs" role="tablist" aria-label="Καρτέλες διαχείρισης">
     <button type="button" role="tab" id="t-main" aria-controls="p-main" aria-selected="true">Γενικά</button>
     <button type="button" role="tab" id="t-sms" aria-controls="p-sms" aria-selected="false" tabindex="-1">SMS ημέρας</button>
+    <button type="button" role="tab" id="t-tr" aria-controls="p-tr" aria-selected="false" tabindex="-1">Μεταφραστής</button>
   </div>
   <div id="p-sms" role="tabpanel" aria-labelledby="t-sms" hidden>
   <h2 style="font-size:18px;margin:24px 0 4px">Εθελοντές σήμερα <span id="sday"></span></h2>
@@ -110,6 +119,13 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   <div id="smsg2" role="status" style="margin-top:12px;font-weight:700;min-height:1.6em"></div>
   <ul class="res" id="sres" hidden></ul>
   </div>
+  </div>
+  <div id="p-tr" role="tabpanel" aria-labelledby="t-tr" hidden>
+  <h2 style="font-size:18px;margin:24px 0 4px">Ιστορικό μεταφραστή</h2>
+  <p class="mute">Τι ειπώθηκε στον <a href="metafrastis.html" style="color:inherit">μεταφραστή</a>, πότε, από ποια συσκευή και με ποιο μοντέλο. Ο κωδικός συσκευής είναι τυχαίος: δείχνει ότι μιλά το ίδιο κινητό, όχι ποιος το κρατά. Κρατάμε μόνο κείμενο, και κάθε συνομιλία σβήνεται μόνη της μετά από <span id="trd">30</span> ημέρες. Μια νέα συνομιλία μπορεί να αργήσει ένα λεπτό να φανεί.</p>
+  <div class="row"><button class="ghost" id="trref" type="button">Ανανέωση</button></div>
+  <div id="trmsg" role="status" style="margin-top:16px;font-weight:700;min-height:1.6em"></div>
+  <div id="trlist"></div>
   </div>
   <div id="p-main" role="tabpanel" aria-labelledby="t-main">
   <h2 style="font-size:18px;margin:24px 0 4px">Απόθεμα</h2>
@@ -427,13 +443,62 @@ $('p-sms').addEventListener('change', e => {
   drawS(); const el = $('p-sms').querySelector(f); if (el) el.focus();
 });
 $('stext').addEventListener('input', () => { STOUCHED = $('stext').value.trim() !== ''; drawSend(); });
-const TABS = ['main', 'sms'];
+// ---- Ιστορικό μεταφραστή ----
+const when = t => new Date(t).toLocaleString('el-GR', { timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+const clock = t => new Date(t).toLocaleTimeString('el-GR', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hour12: false });
+const LANG = { el: 'Ελληνικά', ar: 'Αραβικά', other: 'Άλλη γλώσσα' };
+const many = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+let TR = [];
+const sayHtml = x => x.err ? '<div class="say"><p class="mute">' + clock(x.t) + ' · πρόβλημα</p><p>' + esc(x.err) + '</p></div>'
+  : '<div class="say"><p class="mute">' + clock(x.t) + ' · ' + LANG[x.lang] + (x.how === 'backup' ? ' · gemini-3.5-flash-lite' : ' · gemini-4-live-translate') + '</p>' + '<p dir="auto">' + esc(x.heard) + '</p><p class="tr" dir="auto">' + esc(x.translation) + '</p>' +
+    (x.back ? '<p class="mute">Ο άλλος άκουσε:</p><p dir="auto">' + esc(x.back) + '</p>' : '') + '</div>';
+function trCount(){
+  const d = new Set(TR.map(x => x.dev)).size;
+  $('trmsg').textContent = TR.length ? many(TR.length, 'συνομιλία', 'συνομιλίες') + ' από ' + many(d, 'συσκευή', 'συσκευές') + '.' : 'Δεν υπάρχουν ακόμα συνομιλίες.';
+}
+async function loadTr(){
+  $('trref').disabled = true; $('trmsg').textContent = 'Φόρτωση…';
+  try {
+    const r = await post('/logs', {}), j = await r.json().catch(() => ({}));
+    if (!r.ok || !Array.isArray(j.logs)) $('trmsg').textContent = r.ok || r.status === 400 ? 'Ο Worker δεν έχει ακόμα ενημερωθεί για αυτή την καρτέλα.' : (j.error || 'Σφάλμα ' + r.status);
+    else {
+      TR = j.logs; $('trd').textContent = j.days; trCount();
+      $('trlist').innerHTML = TR.map(x => '<details data-id="' + esc(x.id) + '"><summary>' + esc(when(x.start)) + '<small>' + 'Συσκευή ' + esc(x.dev) + ' · ' + many(+x.n || 0, 'φράση', 'φράσεις') +
+        (x.errs ? ' · ' + many(+x.errs, 'πρόβλημα', 'προβλήματα') : '') + '</small></summary><div class="body"></div></details>').join('');
+    }
+  } catch (e) { $('trmsg').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('trref').disabled = false;
+}
+$('trref').addEventListener('click', loadTr);
+$('trlist').addEventListener('toggle', async e => {
+  const d = e.target, box = d.querySelector('.body'); if (!d.open || box.dataset.ok) return;
+  box.textContent = 'Φόρτωση…';
+  try {
+    const r = await post('/logs', { get: d.dataset.id }), j = await r.json().catch(() => ({}));
+    if (!r.ok) { box.textContent = j.error || 'Σφάλμα ' + r.status; return; }
+    box.dataset.ok = 1;
+    box.innerHTML = j.turns.map(sayHtml).join('') + '<div class="row" style="margin:0 0 16px"><button class="ghost" type="button" data-del>Διαγραφή συνομιλίας</button></div>';
+  } catch (e) { box.textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+}, true);
+$('trlist').addEventListener('click', async e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  const d = b.closest('details'), id = d.dataset.id;
+  if (!confirm('Να διαγραφεί οριστικά αυτή η συνομιλία;')) return;
+  b.disabled = true;
+  try {
+    const r = await post('/logs', { del: id }), j = await r.json().catch(() => ({}));
+    if (r.ok) { d.remove(); TR = TR.filter(x => x.id !== id); trCount(); return; }
+    $('trmsg').textContent = 'Δεν διαγράφηκε. ' + (j.error || 'Σφάλμα ' + r.status);
+  } catch (e) { $('trmsg').textContent = 'Δεν διαγράφηκε: δεν έγινε σύνδεση με τον server.'; }
+  b.disabled = false;
+});
+const TABS = ['main', 'sms', 'tr'];
 function tab(k){
   TABS.forEach(x => { const on = x === k; $('t-' + x).setAttribute('aria-selected', String(on)); $('t-' + x).tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on; });
-  if (k === 'sms') loadS();
+  if (k === 'sms') loadS(); if (k === 'tr') loadTr();
 }
 TABS.forEach((k, i) => { $('t-' + k).addEventListener('click', () => tab(k));
-  $('t-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const o = TABS[1 - i]; tab(o); $('t-' + o).focus(); } }); });
+  $('t-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const o = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]; tab(o); $('t-' + o).focus(); } }); });
 $('enter').addEventListener('click', () => enter($('pw0').value, $('keep0').checked));
 $('pw0').addEventListener('keydown', e => { if (e.key === 'Enter') enter($('pw0').value, $('keep0').checked); });
 try { const k = localStorage.getItem('mko-admin-pw'); if (k) { $('keep0').checked = true; enter(k, true); } } catch (e) {}
