@@ -274,7 +274,7 @@ async function phrase(id, to) {
     if (on) { loud++; last = now; }
     if (!loud) { pre.push(pcm); if (pre.length > 4) pre.shift(); }
     else { if (pre.length) { chunks.push(...pre); backlog.push(...pre); pre = []; } chunks.push(pcm); backlog.push(pcm); }
-    if (to.every(isOpen)) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = sent || backlog.length > 0; backlog = []; }
+    if (to.length && to.every(isOpen)) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = sent || backlog.length > 0; backlog = []; }
     if (loud === 1 && now - last > 1500) { loud = 0; } // ένας μεμονωμένος κρότος
     if (loud >= 2 && now - last > SILENCE) end(true);
     else if (loud < 2 && now - t0 > 8000 && mode !== 'auto') end(false);
@@ -291,7 +291,7 @@ async function phrase(id, to) {
   for (const k of to) for (const a of parts[k]?.audio || []) player.play(a); // ό,τι ήρθε όσο μιλούσε
 
   await liveUp; if (!alive()) return;
-  if (!err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
+  if (to.length && !err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
   const t1 = performance.now();
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
   while (alive() && sent && (got ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 4500)) {
@@ -346,7 +346,9 @@ function stop() {
 async function start(m) {
   unlock(); player.stop(); synth?.cancel(); clearTimeout(idle);
   mode = m; const id = ++run; ui(false); status('Ένα λεπτό…');
-  const to = m === 'auto' ? ['ar', 'el'] : [other(m)];
+  // Στη συνεχόμενη συνομιλία δεν ξέρουμε τη γλώσσα πριν μιλήσει κάποιος, και το gemini-4-live-translate την μπερδεύει.
+  // Εκεί κάθε φράση πάει ολόκληρη στο gemini-3.5-flash-lite, που αναγνωρίζει σωστά τη γλώσσα.
+  const to = m === 'auto' ? [] : [other(m)];
   if (m === 'auto') navigator.wakeLock?.request('screen').then(l => { if (id === run) lock = l; else l.release(); }).catch(() => {});
   let fails = 0;
   do {
