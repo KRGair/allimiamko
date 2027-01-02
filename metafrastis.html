@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Μεταφραστής · Άλλη μια ΜΚΟ</title>
+<meta name="description" content="Φωνητική μετάφραση συνομιλίας, ελληνικά και αραβικά.">
+<meta property="og:title" content="Μεταφραστής · Άλλη μια ΜΚΟ">
+<meta property="og:image" content="https://krgair.github.io/allimiamko/cover-3.jpg">
+<meta name="theme-color" content="#f6f1e4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Μεταφραστής">
+<link rel="manifest" href="metafrastis.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6f1e4;--ink:#1c1b18;--mute:#6e6857;--line:#ddd5c2;--soft:#efe8d6}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 "JetBrains Mono","Noto Sans Mono",ui-monospace,monospace;overflow:hidden}
+[lang=ar]{font-family:"Noto Sans Arabic","Geeza Pro",Tahoma,sans-serif;direction:rtl}
+header,main,footer{width:100%;max-width:680px;margin:0 auto}
+header{padding:calc(12px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:24px;line-height:1.1;margin:0;letter-spacing:-.02em;display:flex;align-items:center;gap:.35em}
+.home{line-height:0;border-radius:4px}
+.home img{height:.9em;width:auto}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.small{min-height:44px;padding:4px 10px;font-size:13px}
+main{flex:1;overflow-y:auto;padding:12px 16px}
+.t{display:block;width:100%;text-align:start;padding:12px 14px;margin:0 0 10px;background:var(--soft)}
+.t small{display:block;color:var(--mute);font-size:14px}
+.t b{display:block;font-weight:700;font-size:22px;line-height:1.4;margin-top:4px;overflow-wrap:anywhere}
+.t b[lang=ar]{font-size:30px;line-height:1.6}
+.note{color:var(--mute);font-size:14px;margin:0 0 10px}
+footer{padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#st{min-height:1.5em;margin:0 0 8px;font-size:14px}
+.talk{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.talk button{min-height:104px;padding:10px;border:2px solid var(--ink);font-size:19px;font-weight:700;line-height:1.3}
+.talk small{display:block;font-weight:400;font-size:13px}
+#ar{font-size:22px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+#live{width:100%;min-height:48px;margin-top:10px}
+.bar{height:4px;background:var(--line);margin-bottom:8px}
+.bar i{display:block;height:100%;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
+</style>
+<link rel="icon" href="favicon-32.png?v=3" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon.ico?v=3" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+</head>
+<body>
+<header>
+  <h1><a class="home" href="./" aria-label="Αρχική"><img src="logo.png?v=3" alt="" width="26" height="28"></a><span>Μεταφραστής</span></h1>
+  <span><button class="small" id="inst" hidden>[ στην οθόνη ]</button> <button class="small" id="clr" hidden>[ καθαρισμός ]</button></span>
+</header>
+<main id="log" aria-live="polite">
+  <div id="intro">
+    <p class="note">Πάτα το κουμπί σου και μίλα. Μόλις σταματήσεις, ακούγεται η μετάφραση. Ο συνομιλητής σου πατά το δικό του.</p>
+    <p class="note" lang="ar">اضغط على زرّك وتكلّم. عندما تتوقّف ستسمع الترجمة.</p>
+    <p class="note">Τη μετάφραση την κάνει AI και μπορεί να κάνει λάθος. Ο ήχος στέλνεται στο Gemini της Google. Μη λέτε ονόματα, τηλέφωνα ή αριθμούς εγγράφων.</p>
+  </div>
+</main>
+<footer>
+  <div class="bar" aria-hidden="true"><i id="lvl"></i></div>
+  <p id="st" role="status"></p>
+  <div class="talk">
+    <button id="el">Ελληνικά<small>πάτα και μίλα</small></button>
+    <button id="ar" lang="ar">العربية<small>اضغط وتكلّم</small></button>
+  </div>
+  <button id="live" aria-pressed="false">[ συνεχόμενη συνομιλία ]</button>
+</footer>
+<script>
+{
+const API = 'https://mko.petrosnikolaou.workers.dev/translate';
+const $ = id => document.getElementById(id);
+const IDLE = { el: 'πάτα και μίλα', ar: 'اضغط وتكلّم' }, BUSY = { el: 'σε ακούω…', ar: 'أستمع إليك…' };
+const MAX = 45000;      // μέγιστη διάρκεια μιας φράσης
+const SILENCE = 1300;   // τόση σιωπή μετά την ομιλία = τέλος φράσης
+let turns = [], live = false, rec = null, ctx = null, busy = false, run = 0, lock = null, voices = [];
+
+const status = t => { $('st').textContent = t; };
+const ui = lang => {
+  for (const k of ['el', 'ar']) {
+    const on = lang === k;
+    $(k).classList.toggle('on', on);
+    $(k).lastElementChild.textContent = on ? BUSY[k] : IDLE[k];
+    $(k).disabled = live || (busy && !on);
+  }
+  $('live').classList.toggle('on', live);
+  $('live').setAttribute('aria-pressed', live);
+  $('live').disabled = busy && !live;
+  $('live').textContent = live ? '[ τέλος συνομιλίας ]' : '[ συνεχόμενη συνομιλία ]';
+  if (!lang) $('lvl').style.transform = 'scaleX(0)';
+};
+
+// ---- Φωνή (του κινητού) ----
+const loadVoices = () => { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; };
+loadVoices();
+if (window.speechSynthesis) speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+function speak(text, lang) {
+  return new Promise(done => {
+    if (!window.speechSynthesis) return done(false);
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = voices.find(v => v.lang.toLowerCase().startsWith(lang));
+    u.lang = v ? v.lang.replace('_', '-') : lang === 'el' ? 'el-GR' : 'ar-SA';
+    if (v) u.voice = v;
+    u.rate = .95;
+    let end = ok => { end = () => {}; clearTimeout(t); window.__u = null; done(ok); };
+    // κάποια κινητά δεν στέλνουν ποτέ «τέλος»· δεν μένουμε κολλημένοι
+    const t = setTimeout(() => end(true), 5000 + text.length * 140);
+    u.onend = () => end(true);
+    u.onerror = e => end(e.error === 'interrupted' || e.error === 'canceled');
+    window.__u = u; // αλλιώς το Chrome μπορεί να το πετάξει πριν τελειώσει
+    speechSynthesis.speak(u);
+    if (voices.length && !v) end(false);
+  });
+}
+const noVoice = lang => status('Το κινητό δεν έχει ' + (lang === 'ar' ? 'αραβική' : 'ελληνική') + ' φωνή. Δείξε το κείμενο ή βάλ\' την από τις Ρυθμίσεις, «Μετατροπή κειμένου σε ομιλία».');
+
+// ---- Μικρόφωνο: γράφει μία φράση και σταματά μόνο του στη σιωπή ----
+async function record(id) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const close = () => stream.getTracks().forEach(t => t.stop());
+  if (id !== run) { close(); return null; }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 32000 });
+  const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(), buf = new Float32Array(1024);
+  an.fftSize = 1024; src.connect(an);
+  const chunks = [];
+  return new Promise(done => {
+    const t0 = performance.now();
+    let floor = .01, loud = 0, last = 0, keep = true;
+    const tick = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (const x of buf) s += x * x;
+      const v = Math.sqrt(s / buf.length), now = performance.now();
+      const on = v > Math.max(.012, floor * 2.5);
+      floor += (v - floor) * (v < floor ? .2 : .004);
+      if (on) { loud++; last = now; }
+      $('lvl').style.transform = 'scaleX(' + Math.min(1, v * 8) + ')';
+      const spoke = loud >= 4;
+      if (spoke && now - last > SILENCE) return rec?.stop();
+      if (!spoke && now - t0 > (live ? 15000 : 8000)) { keep = false; return rec?.stop(); }
+      if (now - t0 > MAX) rec?.stop();
+    }, 50);
+    const finish = () => { clearInterval(tick); src.disconnect(); close(); };
+    mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    mr.onerror = () => { rec = null; finish(); done(null); };
+    mr.onstop = () => { rec = null; finish(); done(keep && chunks.length ? new Blob(chunks, { type: mr.mimeType || type }) : null); };
+    rec = { stop(drop) { if (drop) keep = false; if (mr.state !== 'inactive') mr.stop(); } };
+    mr.start();
+  });
+}
+
+const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+async function translate(blob, from) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+      body: JSON.stringify({ audio: await b64(blob), mime: blob.type.split(';')[0], from,
+        history: turns.slice(-4).map(({ lang, heard, translation }) => ({ lang, heard, translation })) }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && 'translation' in j) return j;
+    throw new Error(r.status === 429 || j.status === 429 ? 'Πολλές μεταφράσεις μαζί. Περίμενε ένα λεπτό και ξαναδοκίμασε.'
+      : j.error === 'empty' ? 'Ο μεταφραστής δεν έχει ενεργοποιηθεί ακόμα στο Cloudflare.'
+      : 'Δεν έγινε η μετάφραση. Ξαναδοκίμασε.');
+  } catch (e) {
+    throw e.name === 'AbortError' || e instanceof TypeError ? new Error('Δεν υπάρχει σύνδεση. Ξαναδοκίμασε.') : e;
+  } finally { clearTimeout(t); }
+}
+
+function show(x) {
+  const out = x.lang === 'el' ? 'ar' : 'el';
+  const b = document.createElement('button'), s = document.createElement('small'), big = document.createElement('b');
+  b.className = 't'; b.title = 'Άκουσέ το ξανά';
+  if (x.lang !== 'other') s.lang = x.lang;
+  s.dir = 'auto'; s.textContent = x.heard;
+  big.lang = out; big.textContent = x.translation;
+  b.append(s, big);
+  b.onclick = async () => { if (!busy && !await speak(x.translation, out)) noVoice(out); };
+  $('intro').hidden = true; $('clr').hidden = false;
+  $('log').append(b); b.scrollIntoView({ block: 'end' });
+}
+
+// Μία φράση: άκου, μετάφρασε, πες το. Το μικρόφωνο κλείνει πριν μιλήσει το κινητό, για να ακούγεται δυνατά.
+async function turn(from, id) {
+  ui(from); status(from === 'auto' ? 'Ακούω και τις δύο γλώσσες…' : from === 'ar' ? 'أستمع إليك…' : 'Σε ακούω… Πάτα ξανά όταν τελειώσεις.');
+  const blob = await record(id);
+  if (id !== run) return;
+  ui();
+  if (!blob) { if (from !== 'auto') status('Δεν άκουσα κάτι. Ξαναπάτα και μίλα πιο κοντά στο κινητό.'); return; }
+  status('Μεταφράζω… · …جارٍ الترجمة');
+  const x = await translate(blob, from);
+  if (id !== run) return;
+  if (x.lang === 'none' || !x.translation) { if (from !== 'auto') status('Δεν κατάλαβα τι ειπώθηκε. Ξαναδοκίμασε.'); return; }
+  turns.push(x); show(x);
+  const out = x.lang === 'el' ? 'ar' : 'el';
+  status('Μιλάω…');
+  const ok = await speak(x.translation, out);
+  if (id !== run) return;
+  if (ok) status(''); else { noVoice(out); if (live) await new Promise(r => setTimeout(r, 3000)); }
+}
+
+function problem(e) {
+  status(e.name === 'NotAllowedError' ? 'Δεν έχω άδεια για το μικρόφωνο. Πάτα το εικονίδιο δίπλα στη διεύθυνση και επίτρεψέ το.'
+    : e.name === 'NotFoundError' ? 'Δεν βρέθηκε μικρόφωνο.' : e.message || 'Κάτι πήγε στραβά. Ξαναδοκίμασε.');
+}
+function unlock() { // χρειάζεται άγγιγμα, αλλιώς το iPhone δεν αφήνει ήχο
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+  if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+}
+async function one(lang) {
+  if (rec) return rec.stop();
+  if (busy) return;
+  unlock(); busy = true; const id = ++run;
+  try { await turn(lang, id); } catch (e) { if (id === run) problem(e); }
+  if (id === run) { busy = false; ui(); }
+}
+async function stopLive() {
+  live = false; busy = false; run++;
+  rec?.stop(true); window.speechSynthesis?.cancel();
+  lock?.release?.().catch(() => {}); lock = null;
+  ui();
+}
+async function startLive() {
+  unlock(); live = busy = true; const id = ++run; ui();
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (id !== run) return lock?.release?.();
+  let fails = 0;
+  while (id === run) {
+    try { await turn('auto', id); fails = 0; }
+    catch (e) {
+      if (id !== run) return;
+      problem(e);
+      if (e.name === 'NotAllowedError' || e.name === 'NotFoundError' || ++fails >= 3) { const m = $('st').textContent; await stopLive(); return status(m); }
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+
+$('el').onclick = () => one('el');
+$('ar').onclick = () => one('ar');
+$('live').onclick = () => { if (live) { stopLive(); status(''); } else startLive(); };
+$('clr').onclick = () => { turns = []; document.querySelectorAll('.t').forEach(b => b.remove()); $('intro').hidden = false; $('clr').hidden = true; if (!busy) status(''); };
+// Αν κλείσει η οθόνη ή αλλάξει εφαρμογή, δεν μένει ανοιχτό μικρόφωνο
+document.addEventListener('visibilitychange', () => { if (document.hidden && (live || rec)) { stopLive(); status('Σταμάτησε γιατί έκλεισε η οθόνη ή άλλαξες εφαρμογή.'); } });
+
+let ask = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('inst').hidden = false; });
+$('inst').onclick = async () => { ask.prompt(); await ask.userChoice; $('inst').hidden = true; };
+
+if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+  status('Ο browser δεν δίνει μικρόφωνο εδώ. Άνοιξε τη σελίδα στον Chrome ή στο Safari.');
+  for (const k of ['el', 'ar', 'live']) $(k).disabled = true;
+}
+}
+</script>
+</body>
+</html>
