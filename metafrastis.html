@@ -243,7 +243,7 @@ function card(to) {
 
 // ---- Μία φράση: άκου, μετάφρασε, πες το ----
 async function phrase(id, to) {
-  let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, sent = false, lastMsg = 0, got = false;
+  let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, lastMsg = 0, got = false, drained = 0;
   const t0 = performance.now(), parts = {};
   const alive = () => id === run;
   const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], quiet: 9, card: null };
@@ -265,17 +265,24 @@ async function phrase(id, to) {
   let end;
   const heardAll = new Promise(r => { end = r; });
   finish = () => end(loud >= 2);
+  // Ένα κομμάτι των 100 ms κάθε 100 ms. Αν σταλεί απότομα ό,τι μαζεύτηκε μέχρι να ανοίξει η σύνδεση, το μοντέλο ακούει λάθος λόγια.
+  const pump = () => {
+    if (!to.length || !to.every(isOpen)) return;
+    const c = backlog.shift(), d = c ? pcm64(c) : ZERO;
+    if (c) drained = performance.now();
+    for (const k of to) send(k, d);
+  };
   const onChunk = pcm => {
     let s = 0; for (const v of pcm) s += v * v;
     const v = Math.sqrt(s / pcm.length) / 32768, now = performance.now();
-    if (phase !== 'listen') { for (const k of to) send(k, ZERO); return; } // σιωπή, για να ολοκληρώσει τη μετάφραση
+    if (phase !== 'listen') return pump(); // ό,τι έμεινε και μετά σιωπή, για να ολοκληρώσει τη μετάφραση
     const on = v > Math.max(.012, floor * 2.5);
     floor += (v - floor) * (v < floor ? .3 : .01);
     $('lvl').style.transform = 'scaleX(' + Math.min(1, v * 8) + ')';
     if (on) { loud++; last = now; }
     if (!loud) { pre.push(pcm); if (pre.length > 4) pre.shift(); }
     else { if (pre.length) { chunks.push(...pre); backlog.push(...pre); pre = []; } chunks.push(pcm); backlog.push(pcm); }
-    if (to.length && to.every(isOpen)) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = sent || backlog.length > 0; backlog = []; }
+    if (loud) pump();
     if (loud === 1 && now - last > 1500) { loud = 0; } // ένας μεμονωμένος κρότος
     if (loud >= 2 && now - last > SILENCE) end(true);
     else if (loud < 2 && now - t0 > 8000 && mode !== 'auto') end(false);
@@ -292,10 +299,8 @@ async function phrase(id, to) {
   for (const k of to) for (const a of parts[k]?.audio || []) player.play(a); // ό,τι ήρθε όσο μιλούσε
 
   await liveUp; if (!alive()) return;
-  if (to.length && !err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
-  const t1 = performance.now();
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
-  while (alive() && sent && (got ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 4500)) {
+  while (alive() && to.length && !err && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 4500))) {
     if (got && player.left() > 0) status('Μιλάω…');
     await wait(50);
   }
