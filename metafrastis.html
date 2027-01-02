@@ -230,7 +230,7 @@ const NOVOICE = 'Το κινητό δεν έχει φωνή για αυτή τη
 function card(to) {
   const b = document.createElement('button'), s = document.createElement('small'), big = document.createElement('b');
   b.className = 't'; b.title = 'Άκουσέ το ξανά'; s.dir = 'auto'; big.lang = to; b.append(s, big);
-  const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); } };
+  const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); }, remove() { b.remove(); } };
   b.onclick = async () => {
     if (mode) return;
     unlock(); player.stop();
@@ -246,19 +246,30 @@ async function phrase(id, to) {
   let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, lastMsg = 0, got = false, drained = 0;
   const t0 = performance.now(), parts = {};
   const alive = () => id === run;
-  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], quiet: 9, card: null };
+  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], quiet: 9, card: null, played: 0, ok: false };
+  // Μερικές φορές το μοντέλο «ακούει» άσχετα λόγια σε άλλη γλώσσα. Τίποτα δεν ακούγεται και δεν γράφεται πριν φανεί
+  // ότι άκουσε τη γλώσσα του κουμπιού· αλλιώς η φράση πάει στο εφεδρικό μοντέλο.
+  let wrong = false;
+  const check = (k, p) => {
+    const gr = (p.heard.match(/[\u0370-\u03ff\u1f00-\u1fff]/g) || []).length, ar = (p.heard.match(/[\u0620-\u06ff]/g) || []).length;
+    const all = (p.heard.match(/\p{L}/gu) || []).length, good = other(k) === 'el' ? gr : ar;
+    p.ok = good >= 2 && good * 2 > all;
+    if (!p.ok && all >= 4) { wrong = true; player.stop(); p.card?.remove(); p.card = null; }
+  };
+  const flush = p => { if (phase === 'out' && p.ok && !wrong) while (p.played < p.audio.length) player.play(p.audio[p.played++]); };
   onLive = (k, sc) => {
-    if (!alive() || !to.includes(k)) return;
+    if (!alive() || wrong || !to.includes(k)) return;
     const p = part(k);
-    if (sc.inputTranscription?.text) p.heard += sc.inputTranscription.text;
+    if (sc.inputTranscription?.text) { p.heard += sc.inputTranscription.text; check(k, p); }
     if (sc.outputTranscription?.text) p.text += sc.outputTranscription.text;
     for (const x of sc.modelTurn?.parts || []) {
       const d = x.inlineData?.data; if (!d) continue;
       if (isSound(d)) { p.quiet = 0; got = true; lastMsg = performance.now(); } else if (++p.quiet > 2) continue;
-      p.audio.push(d); if (phase === 'out') player.play(d);
+      p.audio.push(d);
     }
     if (sc.outputTranscription?.text?.trim()) { got = true; lastMsg = performance.now(); }
-    if (p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
+    flush(p);
+    if (p.ok && !wrong && p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
   };
   let err = null;
   const liveUp = ensureLive(to).catch(e => { err = e; });
@@ -296,11 +307,11 @@ async function phrase(id, to) {
   finish = null; phase = 'out'; ui(false);
   if (!spoke) { status('Δεν άκουσα κάτι. Ξαναπάτα και μίλα πιο κοντά στο κινητό.'); return; }
   status('Μεταφράζω… · …جارٍ الترجمة');
-  for (const k of to) for (const a of parts[k]?.audio || []) player.play(a); // ό,τι ήρθε όσο μιλούσε
+  for (const k of to) if (parts[k]) flush(parts[k]); // ό,τι ήρθε όσο μιλούσε
 
   await liveUp; if (!alive()) return;
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
-  while (alive() && to.length && !err && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 4500))) {
+  while (alive() && to.length && !err && !wrong && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 4500))) {
     if (got && player.left() > 0) status('Μιλάω…');
     await wait(50);
   }
@@ -311,7 +322,7 @@ async function phrase(id, to) {
     for (const k of done) if (!parts[k].audio.length && !await speak(parts[k].text, k)) { status(NOVOICE); await wait(mode === 'auto' ? 3000 : 0); return; }
     status(''); return;
   }
-  if (got) { status(''); return; }
+  if (to.length) closeLive(); // η σύνδεση δεν κατάλαβε· η επόμενη φράση ξεκινά με καινούργια
   await backup(chunks, alive);
 }
 
