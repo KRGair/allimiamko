@@ -184,6 +184,12 @@ function closeLive() { for (const k of Object.keys(socks)) { const { ws } = sock
 const send = (k, data) => { if (isOpen(k)) socks[k].ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=' + RATE } } })); };
 
 // ---- Ήχος της μετάφρασης (24 kHz) ----
+// Το μοντέλο στέλνει ήχο συνέχεια, και σιωπή όταν δεν έχει τι να πει. Κρατάμε την ομιλία και τις μικρές παύσεις της.
+function isSound(data) {
+  const s = atob(data); let sum = 0, n = 0;
+  for (let i = 0; i + 1 < s.length; i += 8) { const v = ((s.charCodeAt(i) | s.charCodeAt(i + 1) << 8) << 16 >> 16) / 32768; sum += v * v; n++; }
+  return n > 0 && Math.sqrt(sum / n) > .003;
+}
 const player = {
   at: 0, nodes: new Set(),
   play(data) {
@@ -239,14 +245,18 @@ async function phrase(id, to) {
   let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, sent = false, lastMsg = 0, got = false;
   const t0 = performance.now(), parts = {};
   const alive = () => id === run;
-  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], card: null };
+  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], quiet: 9, card: null };
   onLive = (k, sc) => {
     if (!alive() || !to.includes(k)) return;
     const p = part(k);
     if (sc.inputTranscription?.text) p.heard += sc.inputTranscription.text;
     if (sc.outputTranscription?.text) p.text += sc.outputTranscription.text;
-    for (const x of sc.modelTurn?.parts || []) if (x.inlineData?.data) { p.audio.push(x.inlineData.data); if (phase === 'out') player.play(x.inlineData.data); }
-    if (sc.outputTranscription?.text || sc.modelTurn) { got = true; lastMsg = performance.now(); }
+    for (const x of sc.modelTurn?.parts || []) {
+      const d = x.inlineData?.data; if (!d) continue;
+      if (isSound(d)) { p.quiet = 0; got = true; lastMsg = performance.now(); } else if (++p.quiet > 2) continue;
+      p.audio.push(d); if (phase === 'out') player.play(d);
+    }
+    if (sc.outputTranscription?.text?.trim()) { got = true; lastMsg = performance.now(); }
     if (p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
   };
   let err = null;
@@ -284,7 +294,7 @@ async function phrase(id, to) {
   if (!err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
   const t1 = performance.now();
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
-  while (alive() && sent && (got ? performance.now() - lastMsg < 1200 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 6000)) {
+  while (alive() && sent && (got ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 4500)) {
     if (got && player.left() > 0) status('Μιλάω…');
     await wait(50);
   }
@@ -330,7 +340,7 @@ function stop() {
   run++; mode = null; finish = null;
   mic?.stop(); mic = null; player.stop(); synth?.cancel();
   lock?.release?.().catch(() => {}); lock = null;
-  clearTimeout(idle); idle = setTimeout(closeLive, 90000); // έτοιμο για την επόμενη φράση, αλλά όχι ανοιχτό για πάντα
+  clearTimeout(idle); idle = setTimeout(closeLive, 45000); // έτοιμο για την επόμενη φράση, αλλά όχι ανοιχτό για πάντα
   ui(false);
 }
 async function start(m) {
