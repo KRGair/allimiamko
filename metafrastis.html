@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Μεταφραστής · Άλλη μια ΜΚΟ</title>
+<meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Φωνητική μετάφραση συνομιλίας, ελληνικά και αραβικά.">
 <meta property="og:title" content="Μεταφραστής · Άλλη μια ΜΚΟ">
 <meta property="og:image" content="https://krgair.github.io/allimiamko/cover-3.jpg">
@@ -58,7 +59,9 @@ button:disabled{opacity:.45;cursor:default}
   <div id="intro">
     <p class="note">Πάτα το κουμπί σου και μίλα. Μόλις σταματήσεις, ακούγεται η μετάφραση. Ο συνομιλητής σου πατά το δικό του.</p>
     <p class="note" lang="ar">اضغط على زرّك وتكلّم. عندما تتوقّف ستسمع الترجمة.</p>
-    <p class="note">Τη μετάφραση την κάνει AI και μπορεί να κάνει λάθος. Ο ήχος στέλνεται στο Gemini της Google, που μπορεί να τον χρησιμοποιήσει για να βελτιώσει τις υπηρεσίες της. Μη λέτε ονόματα, τηλέφωνα ή αριθμούς εγγράφων.</p>
+    <p class="note">Τη μετάφραση την κάνει AI και μπορεί να κάνει λάθος.</p>
+    <p class="note">Τα δεδομένα μπορεί να σταλούν στην Google για εκπαίδευση μοντέλων. Αποφύγετε να μοιράζεστε ευαίσθητα προσωπικά δεδομένα.</p>
+    <p class="note" lang="ar">قد تُرسَل البيانات إلى Google لتدريب النماذج، لذا تجنّبوا مشاركة بيانات شخصية حسّاسة.</p>
   </div>
 </main>
 <footer>
@@ -153,7 +156,7 @@ const post = async (path, body, ms) => {
 };
 function connect(k, { token, setup }) {
   return new Promise((ok, no) => {
-    const ws = new WebSocket(WS + encodeURIComponent(token).replace('%2F', '/')), s = { ws, ready: false };
+    const ws = new WebSocket(WS + encodeURIComponent(token).replace('%2F', '/')), s = { ws, ready: false, lead: 10 };
     socks[k] = s; ws.binaryType = 'arraybuffer';
     const t = setTimeout(() => ws.close(), 7000);
     ws.onopen = () => ws.send(JSON.stringify({ setup }));
@@ -184,6 +187,12 @@ function closeLive() { for (const k of Object.keys(socks)) { const { ws } = sock
 const send = (k, data) => { if (isOpen(k)) socks[k].ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=' + RATE } } })); };
 
 // ---- Ήχος της μετάφρασης (24 kHz) ----
+// Το μοντέλο στέλνει ήχο συνέχεια, και σιωπή όταν δεν έχει τι να πει. Κρατάμε την ομιλία και τις μικρές παύσεις της.
+function isSound(data) {
+  const s = atob(data); let sum = 0, n = 0;
+  for (let i = 0; i + 1 < s.length; i += 8) { const v = ((s.charCodeAt(i) | s.charCodeAt(i + 1) << 8) << 16 >> 16) / 32768; sum += v * v; n++; }
+  return n > 0 && Math.sqrt(sum / n) > .003;
+}
 const player = {
   at: 0, nodes: new Set(),
   play(data) {
@@ -223,7 +232,7 @@ const NOVOICE = 'Το κινητό δεν έχει φωνή για αυτή τη
 function card(to) {
   const b = document.createElement('button'), s = document.createElement('small'), big = document.createElement('b');
   b.className = 't'; b.title = 'Άκουσέ το ξανά'; s.dir = 'auto'; big.lang = to; b.append(s, big);
-  const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); } };
+  const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); }, remove() { b.remove(); } };
   b.onclick = async () => {
     if (mode) return;
     unlock(); player.stop();
@@ -236,35 +245,58 @@ function card(to) {
 
 // ---- Μία φράση: άκου, μετάφρασε, πες το ----
 async function phrase(id, to) {
-  let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, sent = false, lastMsg = 0, got = false;
+  let chunks = [], pre = [], backlog = [], phase = 'listen', floor = .01, loud = 0, last = 0, lastMsg = 0, got = false, drained = 0;
   const t0 = performance.now(), parts = {};
   const alive = () => id === run;
-  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], card: null };
+  const part = k => parts[k] = parts[k] || { heard: '', text: '', audio: [], quiet: 9, card: null, played: 0, ok: false };
+  // Μερικές φορές το μοντέλο «ακούει» άσχετα λόγια σε άλλη γλώσσα. Τίποτα δεν ακούγεται και δεν γράφεται πριν φανεί
+  // ότι άκουσε τη γλώσσα του κουμπιού· αλλιώς η φράση πάει στο εφεδρικό μοντέλο.
+  let wrong = false;
+  const check = (k, p) => {
+    const gr = (p.heard.match(/[\u0370-\u03ff\u1f00-\u1fff]/g) || []).length, ar = (p.heard.match(/[\u0620-\u06ff]/g) || []).length;
+    const all = (p.heard.match(/\p{L}/gu) || []).length, good = other(k) === 'el' ? gr : ar;
+    p.ok = good >= 2 && good * 2 > all;
+    if (!p.ok && all >= 4) { wrong = true; player.stop(); p.card?.remove(); p.card = null; }
+  };
+  const flush = p => { if (phase === 'out' && p.ok && !wrong) while (p.played < p.audio.length) player.play(p.audio[p.played++]); };
   onLive = (k, sc) => {
-    if (!alive() || !to.includes(k)) return;
+    if (!alive() || wrong || !to.includes(k)) return;
     const p = part(k);
-    if (sc.inputTranscription?.text) p.heard += sc.inputTranscription.text;
+    if (sc.inputTranscription?.text) { p.heard += sc.inputTranscription.text; check(k, p); }
     if (sc.outputTranscription?.text) p.text += sc.outputTranscription.text;
-    for (const x of sc.modelTurn?.parts || []) if (x.inlineData?.data) { p.audio.push(x.inlineData.data); if (phase === 'out') player.play(x.inlineData.data); }
-    if (sc.outputTranscription?.text || sc.modelTurn) { got = true; lastMsg = performance.now(); }
-    if (p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
+    for (const x of sc.modelTurn?.parts || []) {
+      const d = x.inlineData?.data; if (!d) continue;
+      if (isSound(d)) { p.quiet = 0; got = true; lastMsg = performance.now(); } else if (++p.quiet > 2) continue;
+      p.audio.push(d);
+    }
+    if (sc.outputTranscription?.text?.trim()) { got = true; lastMsg = performance.now(); }
+    flush(p);
+    if (p.ok && !wrong && p.text.trim()) { p.card = p.card || card(k); p.card.audio = p.audio; p.card.set(p.heard.trim(), p.text.trim()); }
   };
   let err = null;
   const liveUp = ensureLive(to).catch(e => { err = e; });
   let end;
   const heardAll = new Promise(r => { end = r; });
   finish = () => end(loud >= 2);
+  // Ένα κομμάτι των 100 ms κάθε 100 ms. Αν σταλεί απότομα ό,τι μαζεύτηκε μέχρι να ανοίξει η σύνδεση, το μοντέλο ακούει λάθος λόγια.
+  const pump = () => {
+    if (!to.length || !to.every(isOpen)) return;
+    // μια καινούργια σύνδεση θέλει περίπου ένα δευτερόλεπτο σιωπή πριν την ομιλία, αλλιώς χάνει την πρώτη φράση
+    const c = to.some(k => socks[k].lead-- > 0) ? null : backlog.shift(), d = c ? pcm64(c) : ZERO;
+    if (c) drained = performance.now();
+    for (const k of to) send(k, d);
+  };
   const onChunk = pcm => {
     let s = 0; for (const v of pcm) s += v * v;
     const v = Math.sqrt(s / pcm.length) / 32768, now = performance.now();
-    if (phase !== 'listen') { for (const k of to) send(k, ZERO); return; } // σιωπή, για να ολοκληρώσει τη μετάφραση
+    if (phase !== 'listen') return pump(); // ό,τι έμεινε και μετά σιωπή, για να ολοκληρώσει τη μετάφραση
     const on = v > Math.max(.012, floor * 2.5);
     floor += (v - floor) * (v < floor ? .3 : .01);
     $('lvl').style.transform = 'scaleX(' + Math.min(1, v * 8) + ')';
     if (on) { loud++; last = now; }
     if (!loud) { pre.push(pcm); if (pre.length > 4) pre.shift(); }
     else { if (pre.length) { chunks.push(...pre); backlog.push(...pre); pre = []; } chunks.push(pcm); backlog.push(pcm); }
-    if (to.every(isOpen)) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = sent || backlog.length > 0; backlog = []; }
+    if (loud || to.some(k => socks[k]?.lead > 0)) pump();
     if (loud === 1 && now - last > 1500) { loud = 0; } // ένας μεμονωμένος κρότος
     if (loud >= 2 && now - last > SILENCE) end(true);
     else if (loud < 2 && now - t0 > 8000 && mode !== 'auto') end(false);
@@ -278,13 +310,11 @@ async function phrase(id, to) {
   finish = null; phase = 'out'; ui(false);
   if (!spoke) { status('Δεν άκουσα κάτι. Ξαναπάτα και μίλα πιο κοντά στο κινητό.'); return; }
   status('Μεταφράζω… · …جارٍ الترجمة');
-  for (const k of to) for (const a of parts[k]?.audio || []) player.play(a); // ό,τι ήρθε όσο μιλούσε
+  for (const k of to) if (parts[k]) flush(parts[k]); // ό,τι ήρθε όσο μιλούσε
 
   await liveUp; if (!alive()) return;
-  if (!err && backlog.length) { for (const c of backlog) { const d = pcm64(c); for (const k of to) send(k, d); } sent = true; }
-  const t1 = performance.now();
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
-  while (alive() && sent && (got ? performance.now() - lastMsg < 1200 || player.left() > 0 : to.every(isOpen) && performance.now() - t1 < 6000)) {
+  while (alive() && to.length && !err && !wrong && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 3000))) {
     if (got && player.left() > 0) status('Μιλάω…');
     await wait(50);
   }
@@ -295,7 +325,7 @@ async function phrase(id, to) {
     for (const k of done) if (!parts[k].audio.length && !await speak(parts[k].text, k)) { status(NOVOICE); await wait(mode === 'auto' ? 3000 : 0); return; }
     status(''); return;
   }
-  if (got) { status(''); return; }
+  if (to.length) closeLive(); // η σύνδεση δεν κατάλαβε· η επόμενη φράση ξεκινά με καινούργια
   await backup(chunks, alive);
 }
 
@@ -330,13 +360,15 @@ function stop() {
   run++; mode = null; finish = null;
   mic?.stop(); mic = null; player.stop(); synth?.cancel();
   lock?.release?.().catch(() => {}); lock = null;
-  clearTimeout(idle); idle = setTimeout(closeLive, 90000); // έτοιμο για την επόμενη φράση, αλλά όχι ανοιχτό για πάντα
+  clearTimeout(idle); idle = setTimeout(closeLive, 45000); // έτοιμο για την επόμενη φράση, αλλά όχι ανοιχτό για πάντα
   ui(false);
 }
 async function start(m) {
   unlock(); player.stop(); synth?.cancel(); clearTimeout(idle);
   mode = m; const id = ++run; ui(false); status('Ένα λεπτό…');
-  const to = m === 'auto' ? ['ar', 'el'] : [other(m)];
+  // Στη συνεχόμενη συνομιλία δεν ξέρουμε τη γλώσσα πριν μιλήσει κάποιος, και το gemini-4-live-translate την μπερδεύει.
+  // Εκεί κάθε φράση πάει ολόκληρη στο gemini-3.5-flash-lite, που αναγνωρίζει σωστά τη γλώσσα.
+  const to = m === 'auto' ? [] : [other(m)];
   if (m === 'auto') navigator.wakeLock?.request('screen').then(l => { if (id === run) lock = l; else l.release(); }).catch(() => {});
   let fails = 0;
   do {
