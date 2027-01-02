@@ -127,6 +127,16 @@ summary{cursor:pointer;font-weight:700;padding:10px 0}
   <p class="mute">Κάθε ανάγνωση κρατά τα ονόματα των εθελοντών και τις έκτακτες δράσεις ανά ημέρα. Κατέβασέ το ως αρχείο CSV για Excel ή Google Sheets.</p>
   <div class="row"><button id="hist" type="button">Λήψη αρχείου (CSV)</button></div>
   <div id="msg3" role="status"></div>
+  <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Επαφές Google</h2>
+  <p class="mute">Κατεβάζει όλους τους εθελοντές που έχουν τηλέφωνο, σε αρχείο για τις Επαφές Google. Μπαίνουν όλοι στην ετικέτα «Εθελοντές».</p>
+  <div class="row"><button id="gcon" type="button">Λήψη επαφών</button><a class="btn" href="https://contacts.google.com/" target="_blank" rel="noopener">Άνοιγμα Επαφών Google</a></div>
+  <div id="msg6" role="status" style="margin-top:16px;font-weight:700;min-height:1.6em"></div>
+  <ol class="mute">
+    <li>Από υπολογιστή, πάτα «Λήψη επαφών».</li>
+    <li>Άνοιξε τις Επαφές Google και πάτα «Εισαγωγή», μετά «Επιλογή αρχείου».</li>
+    <li>Διάλεξε το αρχείο που κατέβηκε και πάτα «Εισαγωγή».</li>
+  </ol>
+  <p class="mute">Αν το ξανακάνεις αργότερα για τους νέους, όσοι υπάρχουν ήδη μπορεί να βγουν διπλοί. Τους ενώνεις από το «Συγχώνευση και διόρθωση» στις Επαφές Google.</p>
   <h2 style="font-size:18px;margin:40px 0 4px;padding-top:20px;border-top:1px solid var(--line)">Ειδοποίηση Viber</h2>
   <p class="mute">Το μήνυμα γράφεται μόνο του από το πρόγραμμα γευμάτων. Μπορείς να το αλλάξεις πριν το στείλεις. Το Viber ανοίγει με έτοιμο το κείμενο και πατάς εσύ «αποστολή». Αν δεν εμφανιστεί το κείμενο, έχει ήδη αντιγραφεί: κάνε επικόλληση.</p>
   <div class="days" id="vdays"></div>
@@ -191,6 +201,35 @@ $('hist').addEventListener('click', async () => {
     }
   } catch (e) { $('msg3').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
   $('hist').disabled = false;
+});
+// ---- Επαφές Google ----
+// Στήλες από το επίσημο πρότυπο CSV της Google. Χωρίς BOM, για να διαβάζεται σωστά η πρώτη κεφαλίδα.
+const csvq = v => '"' + String(v).replace(/"/g, '""') + '"';
+function contactsCsv(list){
+  const rows = [['First Name', 'Last Name', 'Labels', 'Phone 1 - Label', 'Phone 1 - Value']];
+  list.forEach(x => { const w = x.name.trim().split(/\s+/);
+    rows.push([w[0], w.slice(1).join(' '), 'Εθελοντές ::: * myContacts', okp(x.phone) ? 'Mobile' : 'Main', x.phone]); });
+  return rows.map(r => r.map(csvq).join(',')).join('\r\n') + '\r\n';
+}
+$('gcon').addEventListener('click', async () => {
+  $('gcon').disabled = true; $('msg6').textContent = 'Λήψη…';
+  try {
+    const r = await post('/volunteers', {}), j = await r.json().catch(() => ({}));
+    if (!r.ok) $('msg6').textContent = j.error || 'Σφάλμα ' + r.status;
+    else if (!Array.isArray(j.contacts)) $('msg6').textContent = 'Ο Worker δεν έχει ακόμα ενημερωθεί για τις επαφές.';
+    else {
+      const m = new Map(), none = [];
+      j.contacts.forEach(x => { const p = norm(x.phone || ''); if (!p) none.push(x.name); else if (!m.has(p)) m.set(p, { name: x.name, phone: p }); });
+      if (!m.size) $('msg6').textContent = 'Δεν βρέθηκε κανένας εθελοντής με τηλέφωνο.';
+      else {
+        const url = URL.createObjectURL(new Blob([contactsCsv([...m.values()])], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a');
+        a.href = url; a.download = 'epafes-ethelonton-' + new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Athens' }) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        $('msg6').textContent = 'Έγινε. Το αρχείο έχει ' + m.size + (m.size === 1 ? ' επαφή.' : ' επαφές.') + (none.length ? ' Χωρίς τηλέφωνο, άρα εκτός αρχείου: ' + none.join(', ') + '.' : '');
+      }
+    }
+  } catch (e) { $('msg6').textContent = 'Δεν έγινε σύνδεση με τον server.'; }
+  $('gcon').disabled = false;
 });
 // ---- Ειδοποίηση Viber ----
 const CONTACTS = API.replace('/stock', '/contacts');
