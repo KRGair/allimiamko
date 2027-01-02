@@ -44,6 +44,8 @@ footer{padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px
 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button:disabled{opacity:.45;cursor:default}
 #live{width:100%;min-height:48px;margin-top:10px}
+#saved{margin:8px 0 0;font-size:12px;text-align:center;color:var(--mute)}
+#saved span{display:block}
 .bar{height:4px;background:var(--line);margin-bottom:8px}
 .bar i{display:block;height:100%;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
 </style>
@@ -73,6 +75,7 @@ button:disabled{opacity:.45;cursor:default}
     <button id="ar" lang="ar">العربية<small>اضغط وتكلّم</small></button>
   </div>
   <button id="live" aria-pressed="false">[ συνεχόμενη συνομιλία ]</button>
+  <p id="saved">Τα μηνύματα αποθηκεύονται προσωρινά για τεχνικό έλεγχο από την ομάδα. <span lang="ar">تُحفَظ الرسائل مؤقتًا ليراجعها الفريق لأغراض تقنية.</span></p>
 </footer>
 <script>
 {
@@ -229,17 +232,44 @@ function speak(text, lang) {
 }
 const NOVOICE = 'Το κινητό δεν έχει φωνή για αυτή τη γλώσσα. Δείξε το κείμενο στην οθόνη.';
 
+// ---- Προσωρινό ιστορικό για τεχνικό έλεγχο: μόνο κείμενο, με τυχαίο κωδικό συσκευής. Το γράφει και η γραμμή #saved στην οθόνη. ----
+// Στέλνεται όλη η συνομιλία μαζί, το πολύ μία φορά στα 20 δευτερόλεπτα και όταν κλείνει η σελίδα. Αν αποτύχει, η μετάφραση συνεχίζει κανονικά.
+const rec = {
+  conv: '', list: [], timer: 0, dirty: false,
+  dev() {
+    const make = () => [...crypto.getRandomValues(new Uint8Array(5))].map(v => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 32]).join('');
+    try { let d = localStorage.getItem('mko-tr-dev'); if (!d) localStorage.setItem('mko-tr-dev', d = make()); return d; } catch { return this.d = this.d || make(); }
+  },
+  add(x) {
+    if (this.list.length >= 400 || this.list.length && Date.now() - this.list.at(-1).t > 1800000) this.end(); // μισή ώρα παύση = άλλη συνομιλία
+    this.conv = this.conv || [...crypto.getRandomValues(new Uint8Array(12))].map(v => v.toString(16).padStart(2, '0')).join('');
+    x.t = Date.now(); this.list.push(x); this.touch(); return x;
+  },
+  touch() { this.dirty = true; this.timer = this.timer || setTimeout(() => this.send(), 20000); },
+  send(keepalive = false) {
+    clearTimeout(this.timer); this.timer = 0;
+    if (!this.dirty) return;
+    this.dirty = false;
+    const conv = this.conv, fail = () => { if (conv === this.conv) this.dirty = true; }; // ξαναστέλνεται με την επόμενη φράση
+    // χωρίς Content-Type: json, για να μη χρειάζεται προέλεγχος CORS την ώρα που κλείνει η σελίδα
+    const body = JSON.stringify({ conv, dev: this.dev(), turns: this.list });
+    fetch(API + 'log', { method: 'POST', body, keepalive: keepalive && body.length < 15000 }).then(r => { if (!r.ok) fail(); }, fail);
+  },
+  end() { this.send(); this.conv = ''; this.list = []; }
+};
+
 // ---- Κάρτες συνομιλίας ----
 function card(to) {
   const b = document.createElement('button'), s = document.createElement('small'), big = document.createElement('b');
   b.className = 't'; b.title = 'Άκουσέ το ξανά'; s.dir = 'auto'; big.lang = to; b.append(s, big);
   const c = { to, audio: [], set(heard, text) { s.textContent = heard; big.textContent = text; b.scrollIntoView({ block: 'end' }); }, remove() { b.remove(); },
     // Τι άκουσε στ' αλήθεια ο άλλος, στη γλώσσα αυτού που μίλησε. Μόνο κείμενο, χωρίς να καθυστερεί η συνομιλία.
-    async check() {
+    async check(entry) {
       const lang = other(to), l = document.createElement('small'), label = lang === 'el' ? 'Ο άλλος άκουσε: ' : 'الآخر سمع: ';
       l.className = 'back'; l.lang = lang; l.textContent = label + '…'; b.append(l); b.scrollIntoView({ block: 'end' });
       let t = '';
       try { t = (await post('back', { text: big.textContent, to: lang }, 15000)).j.back || ''; } catch {}
+      if (t) { entry.back = t; if (rec.list.includes(entry)) rec.touch(); }
       l.textContent = t ? label + t : lang === 'el' ? 'Δεν έγινε ο έλεγχος αυτής της φράσης.' : 'لم يتم التحقق من هذه الجملة.';
       b.scrollIntoView({ block: 'end' });
     } };
@@ -331,8 +361,10 @@ async function phrase(id, to) {
   if (!alive()) return;
   const done = to.filter(k => parts[k]?.card);
   if (done.length) {
-    for (const k of done) turns.push({ lang: other(k), heard: parts[k].heard.trim(), translation: parts[k].text.trim() });
-    for (const k of done) parts[k].card.check();
+    for (const k of done) {
+      const x = { lang: other(k), heard: parts[k].heard.trim(), translation: parts[k].text.trim() };
+      turns.push(x); parts[k].card.check(rec.add({ ...x, how: 'live' }));
+    }
     for (const k of done) if (!parts[k].audio.length && !await speak(parts[k].text, k)) { status(NOVOICE); await wait(mode === 'auto' ? 3000 : 0); return; }
     status(''); return;
   }
@@ -349,10 +381,11 @@ async function backup(chunks, alive) {
   const x = r.j;
   if (!r.ok || !('translation' in x)) throw new Error(r.status === 429 || x.status === 429 ? 'Τελείωσε το δωρεάν όριο για τώρα. Ξαναδοκίμασε σε λίγο.'
     : x.error === 'empty' ? 'Ο μεταφραστής δεν έχει ενεργοποιηθεί ακόμα στο Cloudflare.' : 'Δεν έγινε η μετάφραση. Ξαναδοκίμασε.');
-  if (x.lang === 'none' || !x.translation) { status(mode === 'auto' ? '' : 'Δεν κατάλαβα τι ειπώθηκε. Ξαναδοκίμασε.'); return; }
+  if (x.lang === 'none' || !x.translation) { if (mode === 'auto') status(''); else { status('Δεν κατάλαβα τι ειπώθηκε. Ξαναδοκίμασε.'); rec.add({ err: 'Δεν κατάλαβε τι ειπώθηκε.' }); } return; }
   const to = x.lang === 'el' ? 'ar' : 'el';
-  const c = card(to); c.set(x.heard, x.translation); if (x.lang !== 'other') c.check();
-  turns.push({ lang: x.lang, heard: x.heard, translation: x.translation });
+  const c = card(to); c.set(x.heard, x.translation);
+  const said = { lang: x.lang, heard: x.heard, translation: x.translation }, entry = rec.add({ ...said, how: 'backup' });
+  turns.push(said); if (x.lang !== 'other') c.check(entry);
   status('Μιλάω…');
   const ok = await speak(x.translation, to);
   if (!alive()) return;
@@ -386,7 +419,7 @@ async function start(m) {
     try { await phrase(id, to); fails = 0; }
     catch (e) {
       if (id !== run) return;
-      status(message(e));
+      status(message(e)); rec.add({ err: message(e) });
       if (m !== 'auto' || ['NotAllowedError', 'NotFoundError'].includes(e.name) || ++fails >= 3) break;
       await wait(3000);
     }
@@ -397,9 +430,10 @@ async function start(m) {
 $('el').onclick = () => mode ? finish?.() : start('el');
 $('ar').onclick = () => mode ? finish?.() : start('ar');
 $('live').onclick = () => { if (mode) { stop(); status(''); } else start('auto'); };
-$('clr').onclick = () => { turns = []; document.querySelectorAll('.t').forEach(b => b.remove()); $('intro').hidden = false; $('clr').hidden = true; player.stop(); if (!mode) status(''); };
+$('clr').onclick = () => { rec.end(); turns = []; document.querySelectorAll('.t').forEach(b => b.remove()); $('intro').hidden = false; $('clr').hidden = true; player.stop(); if (!mode) status(''); };
 // Αν κλείσει η οθόνη ή αλλάξει εφαρμογή, δεν μένει ανοιχτό μικρόφωνο ή σύνδεση
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode) { stop(); status('Σταμάτησε γιατί έκλεισε η οθόνη ή άλλαξες εφαρμογή.'); } closeLive(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode) { stop(); status('Σταμάτησε γιατί έκλεισε η οθόνη ή άλλαξες εφαρμογή.'); } closeLive(); rec.send(true); } });
+addEventListener('pagehide', () => rec.send(true));
 
 let ask = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('inst').hidden = false; });
