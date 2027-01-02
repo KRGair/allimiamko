@@ -154,7 +154,7 @@ const post = async (path, body, ms) => {
 };
 function connect(k, { token, setup }) {
   return new Promise((ok, no) => {
-    const ws = new WebSocket(WS + encodeURIComponent(token).replace('%2F', '/')), s = { ws, ready: false };
+    const ws = new WebSocket(WS + encodeURIComponent(token).replace('%2F', '/')), s = { ws, ready: false, lead: 10 };
     socks[k] = s; ws.binaryType = 'arraybuffer';
     const t = setTimeout(() => ws.close(), 7000);
     ws.onopen = () => ws.send(JSON.stringify({ setup }));
@@ -279,7 +279,8 @@ async function phrase(id, to) {
   // Ένα κομμάτι των 100 ms κάθε 100 ms. Αν σταλεί απότομα ό,τι μαζεύτηκε μέχρι να ανοίξει η σύνδεση, το μοντέλο ακούει λάθος λόγια.
   const pump = () => {
     if (!to.length || !to.every(isOpen)) return;
-    const c = backlog.shift(), d = c ? pcm64(c) : ZERO;
+    // μια καινούργια σύνδεση θέλει περίπου ένα δευτερόλεπτο σιωπή πριν την ομιλία, αλλιώς χάνει την πρώτη φράση
+    const c = to.some(k => socks[k].lead-- > 0) ? null : backlog.shift(), d = c ? pcm64(c) : ZERO;
     if (c) drained = performance.now();
     for (const k of to) send(k, d);
   };
@@ -293,7 +294,7 @@ async function phrase(id, to) {
     if (on) { loud++; last = now; }
     if (!loud) { pre.push(pcm); if (pre.length > 4) pre.shift(); }
     else { if (pre.length) { chunks.push(...pre); backlog.push(...pre); pre = []; } chunks.push(pcm); backlog.push(pcm); }
-    if (loud) pump();
+    if (loud || to.some(k => socks[k]?.lead > 0)) pump();
     if (loud === 1 && now - last > 1500) { loud = 0; } // ένας μεμονωμένος κρότος
     if (loud >= 2 && now - last > SILENCE) end(true);
     else if (loud < 2 && now - t0 > 8000 && mode !== 'auto') end(false);
@@ -311,7 +312,7 @@ async function phrase(id, to) {
 
   await liveUp; if (!alive()) return;
   // Τελείωσε όταν ακουστούν όλα και δεν έρχεται κάτι νέο· αν δεν έρθει τίποτα, εφεδρικός τρόπος
-  while (alive() && to.length && !err && !wrong && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 4500))) {
+  while (alive() && to.length && !err && !wrong && (got && !backlog.length ? performance.now() - lastMsg < 2000 || player.left() > 0 : to.every(isOpen) && (backlog.length > 0 || performance.now() - drained < 3000))) {
     if (got && player.left() > 0) status('Μιλάω…');
     await wait(50);
   }
